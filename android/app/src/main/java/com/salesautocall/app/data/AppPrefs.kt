@@ -187,6 +187,10 @@ object AppPrefs {
     fun getAssistantOn(context: Context): Boolean = prefs(context).getBoolean("assistant_on", true)
     fun setAssistantOn(context: Context, v: Boolean) = prefs(context).edit().putBoolean("assistant_on", v).apply()
 
+    /** The coach's morning call and 4:30 check-in. On by default; part of the assistant, so its master switch wins. */
+    fun getCoachCalls(context: Context): Boolean = prefs(context).getBoolean("coach_calls", true)
+    fun setCoachCalls(context: Context, v: Boolean) = prefs(context).edit().putBoolean("coach_calls", v).apply()
+
     /**
      * The hour the day review is allowed to appear, 24h local. Default 7pm.
      *

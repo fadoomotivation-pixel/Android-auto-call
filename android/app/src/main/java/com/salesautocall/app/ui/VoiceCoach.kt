@@ -102,6 +102,13 @@ enum class VoiceStep { Speaking, Listening, Thinking, Waiting, Done }
 /** What happens once the coach has finished saying its line. */
 enum class VoiceAfter { Listen, Wait, Done }
 
+/**
+ * Brief: one of the coach's calls (CoachCall.kt) — the plan has been read and
+ * she can say start, ask anything, or end. Visits: the visit question, one
+ * visit at a time.
+ */
+enum class VoicePhase { Brief, Visits }
+
 /** One visit the voice coach asks about. */
 data class VoiceLead(
     /** The visit card's own question. Saving and the prompt log go through it. */
@@ -140,6 +147,13 @@ data class VoiceSession(
     val offerButtons: Boolean = false,
     val saved: Int = 0,
     val skipped: Int = 0,
+    /** "morning_call" or "evening_call" when this is one of the coach's calls; null for the visit question alone. */
+    val call: String? = null,
+    val phase: VoicePhase = VoicePhase.Visits,
+    /** What "start" opens: the first lead of her plan. */
+    val firstLeadId: String? = null,
+    /** Questions answered on this call. Three, and it is time to work. */
+    val questions: Int = 0,
 )
 
 /** A longer list is a list to work through on screen, not out loud. */
@@ -212,6 +226,61 @@ internal fun voiceYesNo(text: String): VoiceYesNo {
     return if (w.any { it in NO_WORDS }) VoiceYesNo.No else VoiceYesNo.Yes
 }
 
+/** Her answer once a coach call has read the plan. */
+enum class CallReply { Start, Yes, End, Question }
+
+private val START_WORDS = words(
+    "start", "shuru", "chalo", "chaliye", "ready", "begin", "go", "let", "lets", "s", "karte", "karein", "kijiye",
+    "शुरू", "चलो", "चलिए", "स्टार्ट", "रेडी", "करते", "करें",
+)
+private val END_WORDS = words(
+    "bye", "thanks", "thank", "you", "nothing", "kuch", "done", "end",
+    "धन्यवाद", "शुक्रिया", "कुछ", "बाय", "थैंक", "यू",
+)
+private val CALL_FILLER = COMMAND_FILLER + words("coach", "कोच")
+
+/**
+ * "Shuru karo" starts, "kuch nahi, thank you" ends, a plain yes is a yes, and
+ * anything else is a question for the coach. Only words that carry nothing
+ * else count: "start karna hai par pehle batao…" is a question.
+ */
+internal fun voiceCallReply(text: String): CallReply {
+    val w = voiceWords(text).filterNot { it in CALL_FILLER }
+    if (w.isEmpty()) return CallReply.Question
+    if (w.all { it in START_WORDS || it in SKIP_WORDS }) return CallReply.Start
+    if (w.all { it in END_WORDS || it in NO_WORDS || it in STOP_WORDS }) return CallReply.End
+    return when (voiceYesNo(text)) {
+        VoiceYesNo.Yes -> CallReply.Yes
+        VoiceYesNo.No -> CallReply.End
+        VoiceYesNo.Other -> CallReply.Question
+    }
+}
+
+/**
+ * A coach answer cut to what can be said in one breath: whole sentences up to
+ * [max] characters, markdown gone. She is listening, so a page of text read
+ * aloud is a page nobody hears the end of.
+ */
+internal fun forSpeech(text: String, max: Int = 280): String {
+    val clean = text.replace(Regex("[*#_`>]+"), "").replace(Regex("\\s+"), " ").trim()
+    if (clean.length <= max) return clean
+    val out = StringBuilder()
+    for (s in Regex("(?<=[.!?।])\\s+").split(clean)) {
+        if (out.length + s.length + 1 > max) break
+        if (out.isNotEmpty()) out.append(' ')
+        out.append(s)
+    }
+    return out.toString().ifEmpty { clean.take(max).substringBeforeLast(' ') + "…" }
+}
+
+/** "11 AM", "4:30 PM". */
+internal fun spokenTime(ms: Long, zone: ZoneId = ZoneId.systemDefault()): String {
+    val t = Instant.ofEpochMilli(ms).atZone(zone).toLocalTime()
+    val h = if (t.hour % 12 == 0) 12 else t.hour % 12
+    val half = if (t.hour < 12) "AM" else "PM"
+    return if (t.minute == 0) "$h $half" else "$h:${t.minute.toString().padStart(2, '0')} $half"
+}
+
 /** "yesterday", "on Saturday", "on 12 October" — the visit day the way she would say it. */
 internal fun visitDayWords(ms: Long, now: Long = System.currentTimeMillis(), zone: ZoneId = ZoneId.systemDefault()): String {
     val day = Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
@@ -233,7 +302,7 @@ internal fun voiceSummary(v: VoiceSession): String = when {
     v.leads.size == 1 -> "That's all. Thank you."
     v.skipped == 0 -> "That was the last one. All ${v.saved} visits are updated."
     else -> "That was the last one. ${v.saved} saved, ${v.skipped} skipped."
-}
+} + if (v.call == "evening_call") " Finish strong today." else ""
 
 // ---------- the phone's own voice and ears ----------
 
@@ -248,6 +317,9 @@ private class CoachSpeaker(context: Context, private val onDone: (Int) -> Unit) 
     private var ready = false
     private var failed = false
     private var pending: Pair<String, Int>? = null
+    private val english = Locale.forLanguageTag("en-IN")
+    private val hindi = Locale.forLanguageTag("hi-IN")
+    private var hasHindi = false
     private val tts: TextToSpeech
 
     init {
@@ -265,8 +337,8 @@ private class CoachSpeaker(context: Context, private val onDone: (Int) -> Unit) 
         ready = status == TextToSpeech.SUCCESS
         failed = !ready
         if (ready) {
-            val india = Locale.forLanguageTag("en-IN")
-            tts.setLanguage(if (tts.isLanguageAvailable(india) >= TextToSpeech.LANG_AVAILABLE) india else Locale.UK)
+            tts.setLanguage(if (tts.isLanguageAvailable(english) >= TextToSpeech.LANG_AVAILABLE) english else Locale.UK)
+            hasHindi = tts.isLanguageAvailable(hindi) >= TextToSpeech.LANG_AVAILABLE
             tts.setSpeechRate(0.95f)
         }
         pending?.let { (text, turn) -> pending = null; speak(text, turn) }
@@ -286,6 +358,16 @@ private class CoachSpeaker(context: Context, private val onDone: (Int) -> Unit) 
             pending = text to turn
             return
         }
+        // A coach answer can come back in Devanagari, which the English voice
+        // cannot read. Every line the app writes itself is English.
+        val devanagari = text.any { it in 'ऀ'..'ॿ' }
+        tts.setLanguage(
+            when {
+                devanagari && hasHindi -> hindi
+                tts.isLanguageAvailable(english) >= TextToSpeech.LANG_AVAILABLE -> english
+                else -> Locale.UK
+            },
+        )
         if (tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, turn.toString()) == TextToSpeech.ERROR) {
             main.post { onDone(turn) }
         }
@@ -465,6 +547,7 @@ fun VoiceCoachSheet(vm: MainViewModel) {
 
     val lead = v.leads.getOrNull(v.index)
     val listening = v.step == VoiceStep.Listening
+    val brief = v.phase == VoicePhase.Brief
     ModalBottomSheet(
         onDismissRequest = { vm.stopVoiceCoach() },
         sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
@@ -481,9 +564,17 @@ fun VoiceCoachSheet(vm: MainViewModel) {
                 CoachCharacter(size = 44.dp, mood = if (v.step == VoiceStep.Speaking) CoachMood.Nod else CoachMood.Idle)
                 Spacer(Modifier.width(Space.m))
                 Column(Modifier.weight(1f)) {
-                    Text("Talk to the coach", style = AppType.title, color = AppColors.TextPrimary)
+                    Text(
+                        when (v.call) {
+                            "morning_call" -> "Morning call"
+                            "evening_call" -> "4:30 check-in"
+                            else -> "Talk to the coach"
+                        },
+                        style = AppType.title, color = AppColors.TextPrimary,
+                    )
                     Text(
                         when {
+                            brief -> "Your coach · today's plan"
                             v.step == VoiceStep.Done || lead == null -> "All done"
                             v.leads.size > 1 -> "Visit ${v.index + 1} of ${v.leads.size} · ${voiceWho(lead)}"
                             else -> voiceWho(lead)
@@ -498,7 +589,8 @@ fun VoiceCoachSheet(vm: MainViewModel) {
             }
             Spacer(Modifier.height(Space.s))
             Text(
-                "Answer out loud in Hindi or English. Nothing is saved until you say yes.",
+                if (brief) "Say \"start\" to open your first lead, or ask anything in Hindi or English. Say \"bas\" to end."
+                else "Answer out loud in Hindi or English. Nothing is saved until you say yes.",
                 style = AppType.footnote, color = AppColors.TextSecondary,
             )
             Spacer(Modifier.height(Space.l))
@@ -528,9 +620,10 @@ fun VoiceCoachSheet(vm: MainViewModel) {
                         VoiceStep.Listening -> "Listening. Speak now."
                         VoiceStep.Thinking -> "Reading what you said…"
                         VoiceStep.Waiting -> v.notice ?: "Tap the mic to answer."
-                        VoiceStep.Done -> when (v.saved) {
-                            0 -> "Nothing was saved."
-                            1 -> "1 visit saved."
+                        VoiceStep.Done -> when {
+                            v.call != null && v.saved == 0 -> "Call ended."
+                            v.saved == 0 -> "Nothing was saved."
+                            v.saved == 1 -> "1 visit saved."
                             else -> "${v.saved} visits saved."
                         }
                     },
@@ -539,7 +632,7 @@ fun VoiceCoachSheet(vm: MainViewModel) {
             }
 
             // Past the last visit (the goodbye may still be playing): only Close.
-            if (v.step == VoiceStep.Done || lead == null) {
+            if (v.step == VoiceStep.Done || (!brief && lead == null)) {
                 Spacer(Modifier.height(Space.l))
                 VoiceButton("Close", IosColors.Blue, AppColors.OnIndigo, Modifier.fillMaxWidth()) { vm.stopVoiceCoach() }
                 return@Column
@@ -577,6 +670,27 @@ fun VoiceCoachSheet(vm: MainViewModel) {
                     if (listening) "Listening" else "Tap to speak",
                     style = AppType.footnote, color = AppColors.TextSecondary, textAlign = TextAlign.Center,
                 )
+            }
+
+            // On a call: the same three answers as words, as taps.
+            if (brief) {
+                Spacer(Modifier.height(Space.l))
+                if (v.call == "evening_call" && v.leads.isNotEmpty()) {
+                    VoiceButton(
+                        if (v.leads.size == 1) "Do the visit now" else "Do the ${v.leads.size} visits now",
+                        IosColors.Blue, AppColors.OnIndigo, Modifier.fillMaxWidth(),
+                    ) { vm.voiceCallVisits() }
+                    Spacer(Modifier.height(Space.s))
+                }
+                if (v.firstLeadId != null) {
+                    VoiceButton("Open my first lead", IosColors.Fill, IosColors.Blue, Modifier.fillMaxWidth()) { vm.voiceCallStart() }
+                    Spacer(Modifier.height(Space.s))
+                }
+                Text(
+                    "End call", style = AppType.headline, color = IosColors.Red,
+                    modifier = Modifier.clip(Radii.chip).iosPress { vm.stopVoiceCoach() }.padding(8.dp),
+                )
+                return@Column
             }
 
             if (v.offerButtons) {
