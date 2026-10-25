@@ -408,6 +408,25 @@ Deno.serve(async (req) => {
     return json(res);
   }
 
+  // ---- A telecaller's own plan, before she gets it ----
+  //
+  // Whether she gets it is the admin's call, telecaller by telecaller (Daily
+  // Pulse → Telecallers' own daily plan), and that call wants the message on
+  // screen first. Built by the same repPlanFor() the evening send uses and
+  // sent nowhere, so it works before she has a recipient row.
+  if (body?.rep_plan) {
+    const repId = String(body.rep_plan.salesperson_id ?? "");
+    const { data: rep } = await admin.from("profiles").select("id, company_id, full_name, role")
+      .eq("id", repId).maybeSingle();
+    if (!rep || rep.role !== "salesperson") return json({ ok: false, error: "Not a telecaller." }, 404);
+    if (!isSuper && rep.company_id !== me?.company_id) return json({ ok: false, error: "Not your company." }, 403);
+    const built = await buildText(admin, {
+      id: "", company_id: rep.company_id, label: rep.full_name ?? "Telecaller", phone: "",
+      send_hour_ist: 19, template_name: null, salesperson_id: rep.id, include_reps: null,
+    }, date);
+    return "error" in built ? json({ ok: false, error: built.error }) : json({ ok: true, preview: built.text });
+  }
+
   const { data: sub } = await admin.from("pulse_subscribers")
     .select("id, company_id, label, phone, send_hour_ist, template_name, salesperson_id, include_reps")
     .eq("id", body?.subscriber_id ?? "").maybeSingle();
