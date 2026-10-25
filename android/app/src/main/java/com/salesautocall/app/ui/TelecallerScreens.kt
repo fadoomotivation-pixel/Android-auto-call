@@ -1263,6 +1263,10 @@ fun HomeScreen(vm: MainViewModel, onOpenFollowUps: () -> Unit, onOpenLeads: () -
                                 more = waiting.size - 3,
                                 onCall = { vm.dialManual(it) }, onOpen = { vm.openLeadDetail(it) },
                             )
+                            // Every visit in the list, not just the three shown:
+                            // the coach asks them one after another.
+                            val voiceIds = waiting.mapNotNull { it.contactId }
+                            if (voiceIds.isNotEmpty()) AnswerByVoiceRow(voiceIds.size) { vm.startVoiceVisits(voiceIds) }
                         }
                         // Asked, never asserted. Shown only when the pending-visit
                         // view did not load — that view is the list when it did.
@@ -1283,6 +1287,10 @@ fun HomeScreen(vm: MainViewModel, onOpenFollowUps: () -> Unit, onOpenLeads: () -
                             },
                             more = visitsUnconfirmed.size - 3, onCall = { vm.dialManual(it) }, onOpen = { vm.openLeadDetail(it) },
                         )
+                        if (showLocalUnconfirmed) {
+                            val voiceIds = visitsUnconfirmed.mapNotNull { it.first.id }
+                            if (voiceIds.isNotEmpty()) AnswerByVoiceRow(voiceIds.size) { vm.startVoiceVisits(voiceIds) }
+                        }
                     }
                 }
             }

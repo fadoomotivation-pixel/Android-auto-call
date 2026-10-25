@@ -1113,6 +1113,61 @@ object Repository {
         return obj["answer"]?.jsonPrimitive?.contentOrNull
     }
 
+    /**
+     * One spoken answer about a site visit, read by `coach-voice`.
+     *
+     * Nothing is saved here or there. It returns what was understood and the
+     * line to read back; the app saves only after she says yes, through the
+     * same function the visit card's buttons use. [previous] and [asked] are
+     * the last turn's reading and the line the phone just spoke, so a
+     * follow-up answer or a correction is read against them. [name] is the
+     * name as the app shows it, so the coach says what she reads. Throws when
+     * the server cannot be reached; the coach then says so.
+     */
+    suspend fun coachVoice(
+        contactId: String,
+        said: String,
+        previous: VoiceUnderstood?,
+        asked: String?,
+        name: String?,
+    ): VoiceReply {
+        val resp = client.functions.invoke(
+            "coach-voice",
+            buildJsonObject {
+                put("contact_id", contactId)
+                put("said", said.trim().take(600))
+                if (previous != null) {
+                    put("previous", buildJsonObject {
+                        put("came", previous.came)
+                        put("outcome", previous.outcome)
+                        put("next_at", previous.nextAt)
+                        put("token_amount", previous.tokenAmount)
+                        put("note", previous.note)
+                    })
+                }
+                asked?.takeIf { it.isNotBlank() }?.let { put("asked", it.take(300)) }
+                name?.takeIf { it.isNotBlank() }?.let { put("name", it.take(60)) }
+            },
+        )
+        val obj = resp.body<JsonObject>()
+        val u = obj["understood"] as? JsonObject
+        return VoiceReply(
+            ok = obj["ok"]?.jsonPrimitive?.booleanOrNull == true,
+            understood = u?.let {
+                VoiceUnderstood(
+                    came = it["came"]?.jsonPrimitive?.booleanOrNull,
+                    outcome = it["outcome"]?.jsonPrimitive?.contentOrNull,
+                    nextAt = it["next_at"]?.jsonPrimitive?.contentOrNull,
+                    tokenAmount = it["token_amount"]?.jsonPrimitive?.doubleOrNull,
+                    note = it["note"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+                    clear = it["clear"]?.jsonPrimitive?.booleanOrNull == true,
+                )
+            },
+            say = obj["say"]?.jsonPrimitive?.contentOrNull.orEmpty(),
+            needs = obj["needs"]?.jsonPrimitive?.contentOrNull,
+        )
+    }
+
     /** Ask Coach's answer plus how many playbook notes grounded it (null when the
      *  server did not say). Same rep-coach `ask` call — one brain, no new store. */
     data class CoachAnswer(val answer: String?, val facts: Int?)

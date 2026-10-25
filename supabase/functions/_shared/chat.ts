@@ -123,14 +123,14 @@ function worthFailingOver(status: number, body: string): boolean {
 }
 
 interface Attempt { ok: boolean; status: number; text: string; raw: string }
-type Ask = (key: string, system: string, user: string, temperature: number) => Promise<Attempt>;
+type Ask = (key: string, system: string, user: string, temperature: number, timeoutMs: number) => Promise<Attempt>;
 
 /** Groq, Cerebras, Mistral and OpenRouter all speak the OpenAI chat-completions dialect. */
 function openAiCompatible(url: string, model: string) {
-  return async (key: string, system: string, user: string, temperature: number): Promise<Attempt> => {
+  return async (key: string, system: string, user: string, temperature: number, timeoutMs: number): Promise<Attempt> => {
     const r = await fetch(url, {
       method: "POST",
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({
         model,
@@ -163,11 +163,11 @@ function openAiCompatible(url: string, model: string) {
 function withModels(url: string, models: string[], nextModel: (status: number, raw: string) => boolean): Ask {
   const list = [...new Set(models.filter(Boolean))];
   let live: string | null = null;
-  return async (key: string, system: string, user: string, temperature: number): Promise<Attempt> => {
+  return async (key: string, system: string, user: string, temperature: number, timeoutMs: number): Promise<Attempt> => {
     const order = live ? [live, ...list.filter((m) => m !== live)] : list;
     let last: Attempt = { ok: false, status: 0, text: "", raw: "no model" };
     for (const model of order) {
-      last = await openAiCompatible(url, model)(key, system, user, temperature);
+      last = await openAiCompatible(url, model)(key, system, user, temperature, timeoutMs);
       if (last.ok) { live = model; return last; }
       if (!nextModel(last.status, last.raw)) return last;
     }
@@ -178,10 +178,19 @@ function withModels(url: string, models: string[], nextModel: (status: number, r
 const askGroq = withModels(
   "https://api.groq.com/openai/v1/chat/completions",
   [GROQ_MODEL, "openai/gpt-oss-120b", "openai/gpt-oss-20b", "qwen/qwen3.8-27b"],
-  // Gone, or this model's DAILY allowance spent. A per-minute 429 is Groq being
-  // busy, and the same request under another name would only add to it.
-  (status, raw) => status === 404 || /decommissioned|does not exist/i.test(raw) ||
-    (status === 429 && /per day|\b(TPD|RPD)\b/i.test(raw)),
+  // Gone, or THIS model's allowance spent — per day or per minute. Groq meters
+  // every model on its own ("Rate limit reached for model `openai/gpt-oss-20b`
+  // … tokens per minute (TPM): Limit 8000"), so its sibling still has a full
+  // minute. On 25 Oct two of seven voice-coach answers sent together failed
+  // on that one model's minute, while every other Groq model sat idle and the
+  // rest of the chain was down (Mistral 429, Cerebras 402, Gemini 503).
+  //
+  // Or this model wrote JSON Groq could not parse ("json_validate_failed").
+  // That is the model, not the request: on 24 Oct gpt-oss-120b returned an
+  // empty generation for one voice-coach answer, the chain gave up on Groq,
+  // and the rep would have waited on Gemini's 45-second silence instead.
+  (status, raw) => status === 404 || status === 429 || /decommissioned|does not exist/i.test(raw) ||
+    (status === 400 && /json_validate_failed/i.test(raw)),
 );
 const askCerebras = withModels(
   "https://api.cerebras.ai/v1/chat/completions",
@@ -221,7 +230,7 @@ async function openRouterModels(): Promise<string[]> {
 }
 
 let openRouterAsk: Ask | null = null;
-async function askOpenRouter(key: string, system: string, user: string, temperature: number): Promise<Attempt> {
+async function askOpenRouter(key: string, system: string, user: string, temperature: number, timeoutMs: number): Promise<Attempt> {
   if (!openRouterAsk) {
     const models = await openRouterModels();
     if (!models.length) return { ok: false, status: 0, text: "", raw: "OpenRouter listed no free model" };
@@ -233,15 +242,15 @@ async function askOpenRouter(key: string, system: string, user: string, temperat
       (status, raw) => status === 404 || (status === 400 && /model|endpoint/i.test(raw)),
     );
   }
-  return openRouterAsk(key, system, user, temperature);
+  return openRouterAsk(key, system, user, temperature, timeoutMs);
 }
 
-async function askGemini(key: string, system: string, user: string, temperature: number): Promise<Attempt> {
+async function askGemini(key: string, system: string, user: string, temperature: number, timeoutMs: number): Promise<Attempt> {
   const url =
     `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${key}`;
   const r = await fetch(url, {
     method: "POST",
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
       systemInstruction: { parts: [{ text: system }] },
@@ -274,13 +283,14 @@ async function tryKeys(
   system: string,
   user: string,
   temperature: number,
+  timeoutMs: number,
 ): Promise<{ hit?: Attempt; errors: string[] }> {
   const errors: string[] = [];
   if (ks.length === 0) return { errors };
   const start = Math.floor(Math.random() * ks.length);
   for (let i = 0; i < ks.length; i++) {
     const idx = (start + i) % ks.length;
-    const a = await ask(ks[idx], system, user, temperature).catch((e) => ({
+    const a = await ask(ks[idx], system, user, temperature, timeoutMs).catch((e) => ({
       ok: false, status: 0, text: "", raw: String(e),
     } as Attempt));
     if (a.ok) return { hit: a, errors };
@@ -310,15 +320,20 @@ if (DEFAULT_ORDER.length === 0) DEFAULT_ORDER.push("mistral", "groq", "gemini", 
  * `prefer` overrides the order for one call, so a latency-sensitive caller can
  * put Groq first without changing it for everyone.
  *
+ * `timeoutMs` caps each attempt for one call. The 45-second default suits a
+ * summary nobody is waiting on; someone holding a phone needs an answer or a
+ * failure in seconds.
+ *
  * Throws with every provider/key error when none could answer, so whatever
  * stores the failure records something a human can act on.
  */
 export async function chatJson(
   system: string,
   user: string,
-  opts: { temperature?: number; only?: Provider; prefer?: Provider[] } = {},
+  opts: { temperature?: number; only?: Provider; prefer?: Provider[]; timeoutMs?: number } = {},
 ): Promise<{ text: string; provider: Provider }> {
   const temperature = opts.temperature ?? 0.2;
+  const timeoutMs = opts.timeoutMs ?? TIMEOUT_MS;
   const byName: Record<Provider, [string[], Ask]> = {
     mistral: [MISTRAL_KEYS, askMistral],
     groq: [GROQ_KEYS, askGroq],
@@ -338,7 +353,7 @@ export async function chatJson(
 
   const errors: string[] = [];
   for (const [name, ks, ask] of use) {
-    const r = await tryKeys(ks, ask, name, system, user, temperature);
+    const r = await tryKeys(ks, ask, name, system, user, temperature, timeoutMs);
     if (r.hit) return { text: r.hit.text, provider: name };
     errors.push(...r.errors);
   }

@@ -666,3 +666,33 @@ data class PlanPromiseItem(
     val days: Int = 0,
     val late: Boolean = false,
 )
+
+/**
+ * What the voice coach understood from one spoken answer about a site visit
+ * (`coach-voice`). The same fields go back as `previous` on the next turn, so
+ * a follow-up answer or a correction is read against them.
+ */
+data class VoiceUnderstood(
+    /** Did the customer come. Null when she has not said. */
+    val came: Boolean?,
+    /** One of the visit card's own outcome codes, or null when not yet known. */
+    val outcome: String?,
+    /** ISO time of the next call — or, for "rescheduled", of the new visit. */
+    val nextAt: String?,
+    val tokenAmount: Double?,
+    /** What she said about the customer, in one short English line. */
+    val note: String,
+    val clear: Boolean,
+)
+
+/** coach-voice's answer: what it understood, and the one line to read back. */
+data class VoiceReply(
+    val ok: Boolean,
+    val understood: VoiceUnderstood?,
+    val say: String,
+    /**
+     * null — the line ends "Shall I save it?" · "outcome" or "date" — half an
+     * answer, the line asks for the rest · "again" — nothing usable, start over.
+     */
+    val needs: String?,
+)

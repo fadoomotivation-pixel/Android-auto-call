@@ -21,6 +21,7 @@ import com.salesautocall.app.data.FollowUp
 import com.salesautocall.app.data.LeadProjectInterest
 import com.salesautocall.app.data.LeaderboardRow
 import com.salesautocall.app.data.Teammate
+import com.salesautocall.app.data.VoiceUnderstood
 import com.salesautocall.app.data.ParseResult
 import com.salesautocall.app.data.Profile
 import com.salesautocall.app.data.ProjectSite
@@ -261,6 +262,8 @@ data class AppState(
     val coachOn: Boolean = true,
     /** The one question the assistant is asking right now (null = silent). */
     val assistantAsk: AssistantAsk? = null,
+    /** The visit question, being asked out loud (null = the coach is not talking). See VoiceCoach.kt. */
+    val voice: VoiceSession? = null,
     /** The coached half of the 7pm card — score, wins, the habit to fix,
      *  tomorrow's first calls. Null until it lands; the card works without it. */
     val dayReview: DayReview? = null,
@@ -3752,7 +3755,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val ctx = getApplication<Application>()
         val s = _state.value
         expirePendingUpdates()
-        if (!s.signedIn || !s.assistantOn || s.assistantAsk != null) return
+        if (!s.signedIn || !s.assistantOn || s.assistantAsk != null || s.voice != null) return
         // Never on top of something the rep is already doing.
         if (s.postCallContactId != null || s.cloudCallNumber != null || s.update != null) return
         if (s.leadDetailId != null || s.showAddLead || s.showScanList || s.showSettings) return
@@ -4142,9 +4145,25 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         nextDueMillis: Long? = null,
     ) {
         val ask = _state.value.assistantAsk ?: return
+        if (ask.contactId == null) return
+        set { it.copy(assistantAsk = null) }
+        saveVisitOutcome(ask, outcome, note, tokenAmount, nextDueMillis)
+    }
+
+    /**
+     * The body of [assistantVisitOutcome], and the voice coach's save. A spoken
+     * "yes" lands on exactly these lines, so a spoken answer and a tapped one
+     * can never mean two different things.
+     */
+    private fun saveVisitOutcome(
+        ask: AssistantAsk,
+        outcome: String,
+        note: String?,
+        tokenAmount: Double?,
+        nextDueMillis: Long?,
+    ) {
         val contactId = ask.contactId ?: return
         val phone = ask.phone
-        set { it.copy(assistantAsk = null) }
 
         // Where the lead sits afterwards. "Didn't work out" reasons all close it
         // — that is what the rep just said — while a visit that never happened
@@ -4329,6 +4348,240 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         }
         val fu = _state.value.followUpList.firstOrNull { it.contactId == lead.id }
         openFollowUpUpdate(lead.id, lead.phone, lead.name, fu?.id)
+    }
+
+    // ---------- the voice coach ----------
+    //
+    // The visit question, out loud (VoiceCoach.kt draws it). It is not a second
+    // prompt engine: it never opens by itself, only from the visit card or from
+    // Home's "Waiting on an outcome", and tickAssistant stays quiet while it
+    // runs. Nothing is saved until she says yes, and then saveVisitOutcome
+    // saves it — the lines the card's buttons use.
+
+    /** The visit card's question, answered out loud instead of with buttons. */
+    fun voiceFromAsk() {
+        val s = _state.value
+        val ask = s.assistantAsk ?: return
+        val id = ask.contactId ?: return
+        if (ask.kind != "visit_check" || s.voice != null) return
+        val lead = s.leads.firstOrNull { it.id == id }?.let { voiceLead(it) }
+            ?: VoiceLead(ask, fromPrompt = true, visitWords = null, arrived = false)
+        set { it.copy(assistantAsk = null) }
+        // The card's own ask, so the answer is logged against the question it showed.
+        startVoice(listOf(lead.copy(ask = ask, fromPrompt = true)))
+    }
+
+    /** Home's visits waiting on an outcome, asked one after another. */
+    fun startVoiceVisits(contactIds: List<String>) {
+        val s = _state.value
+        if (s.voice != null || s.assistantAsk != null) return
+        val byId = s.leads.associateBy { it.id }
+        val leads = contactIds.distinct().mapNotNull { id -> byId[id]?.let { voiceLead(it) } }.take(VOICE_MAX_LEADS)
+        if (leads.isNotEmpty()) startVoice(leads)
+    }
+
+    private fun voiceLead(c: Contact): VoiceLead? {
+        val id = c.id ?: return null
+        val visitMs = parseInstantOrNull(c.siteVisitAt)
+        return VoiceLead(
+            ask = AssistantAsk(
+                kind = "visit_check", key = "visit_check:$id", contactId = id, phone = c.phone,
+                name = c.name ?: c.phone, project = c.siteVisitProject,
+                whenLabel = visitMs?.let { agoLabel(System.currentTimeMillis() - it) } ?: "",
+            ),
+            fromPrompt = false,
+            visitWords = visitMs?.let { visitDayWords(it) },
+            arrived = c.siteVisitArrivedAt != null,
+        )
+    }
+
+    private fun startVoice(leads: List<VoiceLead>) {
+        set { it.copy(voice = VoiceSession(leads = leads)) }
+        voiceAskLead(opening = if (leads.size > 1) "You have ${leads.size} visits to update. " else "")
+    }
+
+    /** The opening question for the visit the session is on. */
+    private fun voiceAskLead(opening: String) {
+        val v = _state.value.voice ?: return
+        val lead = v.leads.getOrNull(v.index) ?: return
+        val who = spokenName(lead.ask.name)
+        val question = if (lead.arrived) "$who came for the site visit. How did it go?"
+            else "Did $who come for the site visit${lead.visitWords?.let { " $it" } ?: ""}?"
+        // A visit reached later in the list was asked now, not when the session began.
+        val leads = v.leads.mapIndexed { i, l ->
+            if (i == v.index && !l.fromPrompt) l.copy(ask = l.ask.copy(shownAt = System.currentTimeMillis())) else l
+        }
+        set { st -> st.copy(voice = v.copy(leads = leads, heard = null, misses = 0, offerButtons = false)) }
+        // She already tapped Arrived on site, so that half is known.
+        val known = if (lead.arrived) VoiceUnderstood(came = true, outcome = null, nextAt = null, tokenAmount = null, note = "", clear = false) else null
+        voiceSay(opening + question, VoiceAfter.Listen, known, confirming = false, asked = question)
+    }
+
+    private fun voiceSay(
+        line: String,
+        after: VoiceAfter,
+        understood: VoiceUnderstood?,
+        confirming: Boolean,
+        asked: String? = null,
+        misses: Int? = null,
+        offerButtons: Boolean = false,
+    ) = set { st ->
+        val v = st.voice ?: return@set st
+        st.copy(
+            voice = v.copy(
+                step = VoiceStep.Speaking, turn = v.turn + 1, line = line, after = after,
+                asked = asked ?: v.asked, understood = understood, confirming = confirming,
+                misses = misses ?: v.misses, notice = null, offerButtons = offerButtons,
+            ),
+        )
+    }
+
+    /** The phone finished saying the line of [turn]. */
+    fun voiceSpoken(turn: Int) {
+        val v = _state.value.voice ?: return
+        if (turn != v.turn || v.step != VoiceStep.Speaking) return
+        val next = when (v.after) {
+            VoiceAfter.Listen -> VoiceStep.Listening
+            VoiceAfter.Wait -> VoiceStep.Waiting
+            VoiceAfter.Done -> VoiceStep.Done
+        }
+        set { st -> st.copy(voice = v.copy(step = next)) }
+    }
+
+    /** What the phone heard her say. */
+    fun voiceHeard(text: String) {
+        val v = _state.value.voice ?: return
+        if (v.step != VoiceStep.Listening) return
+        val lead = v.leads.getOrNull(v.index) ?: return
+        val said = text.trim()
+        set { st -> st.copy(voice = v.copy(heard = said)) }
+        when (voiceCommand(said)) {
+            VoiceCommand.Stop -> return stopVoiceCoach()
+            VoiceCommand.Skip -> return voiceSkip()
+            null -> Unit
+        }
+        if (v.confirming && v.understood != null) {
+            when (voiceYesNo(said)) {
+                VoiceYesNo.Yes -> return voiceSave()
+                VoiceYesNo.No -> return voiceSay("Okay. What should I change?", VoiceAfter.Listen, v.understood, confirming = false)
+                // Anything longer is a correction, read against the line she heard.
+                VoiceYesNo.Other -> Unit
+            }
+        }
+        voiceUnderstand(lead, said, v.understood, v.asked, v.turn)
+    }
+
+    private fun voiceUnderstand(lead: VoiceLead, said: String, previous: VoiceUnderstood?, asked: String, turn: Int) {
+        val id = lead.ask.contactId ?: return
+        set { st -> st.voice?.let { st.copy(voice = it.copy(step = VoiceStep.Thinking)) } ?: st }
+        viewModelScope.launch {
+            val r = runCatching { Repository.coachVoice(id, said, previous, asked, spokenName(lead.ask.name)) }.getOrNull()
+            val v = _state.value.voice ?: return@launch
+            // She skipped, stopped or tapped the mic while it was being read.
+            if (v.turn != turn || v.step != VoiceStep.Thinking) return@launch
+            val u = r?.understood
+            when {
+                r == null || !r.ok || u == null -> voiceSay(
+                    r?.say?.takeIf { it.isNotBlank() } ?: "I cannot reach the server. Please use the buttons.",
+                    VoiceAfter.Wait, previous, confirming = false, offerButtons = true,
+                )
+                r.needs == null -> voiceSay(r.say, VoiceAfter.Listen, u, confirming = true, asked = r.say, misses = 0)
+                else -> {
+                    // Nothing usable, or the same question back: no progress. Twice,
+                    // and the coach stops asking and offers the buttons.
+                    val stuck = r.needs == "again" || r.say == v.asked
+                    val misses = if (stuck) v.misses + 1 else 0
+                    val kept = u.takeIf { r.needs != "again" }
+                    if (misses >= 2) {
+                        voiceSay("Let's do this one with the buttons.", VoiceAfter.Wait, kept,
+                            confirming = false, misses = misses, offerButtons = true)
+                    } else {
+                        voiceSay(r.say, VoiceAfter.Listen, kept, confirming = false, asked = r.say, misses = misses)
+                    }
+                }
+            }
+        }
+    }
+
+    /** The phone did not hear her: silence · network · permission · busy · unavailable · other. */
+    fun voiceNotHeard(why: String) {
+        val v = _state.value.voice ?: return
+        if (v.step != VoiceStep.Listening) return
+        fun wait(notice: String, buttons: Boolean) =
+            set { st -> st.copy(voice = v.copy(step = VoiceStep.Waiting, notice = notice, offerButtons = buttons || v.offerButtons)) }
+        when (why) {
+            "silence" -> if (v.misses + 1 >= 2) {
+                set { st -> st.copy(voice = v.copy(step = VoiceStep.Waiting, misses = v.misses + 1, notice = "Tap the mic and speak.")) }
+            } else {
+                voiceSay("Sorry, I did not hear you. ${v.asked}", VoiceAfter.Listen, v.understood, v.confirming, misses = v.misses + 1)
+            }
+            "permission" -> wait("Allow the microphone to talk to the coach.", buttons = true)
+            "network" -> wait("Voice needs the internet. Check it, or use the buttons.", buttons = true)
+            "unavailable" -> wait("This phone cannot listen. Please use the buttons.", buttons = true)
+            else -> wait("Tap the mic and speak.", buttons = false)
+        }
+    }
+
+    /** The mic button: listen now — over the coach, if it is still talking. */
+    fun voiceListenAgain() {
+        val v = _state.value.voice ?: return
+        // Past the last visit there is nothing left to answer, even while the goodbye is still being spoken.
+        if (v.step == VoiceStep.Thinking || v.step == VoiceStep.Done || v.index >= v.leads.size) return
+        set { st -> st.copy(voice = v.copy(step = VoiceStep.Listening, turn = v.turn + 1, misses = 0, notice = null)) }
+    }
+
+    /** Save or Change, tapped instead of said. */
+    fun voiceConfirm(yes: Boolean) {
+        val v = _state.value.voice ?: return
+        val u = v.understood ?: return
+        if (!v.confirming || v.step == VoiceStep.Thinking) return
+        if (yes) voiceSave() else voiceSay("Okay. What should I change?", VoiceAfter.Listen, u, confirming = false)
+    }
+
+    /** She said yes. Saved by the card's own lines, then on to the next visit. */
+    private fun voiceSave() {
+        val v = _state.value.voice ?: return
+        val lead = v.leads.getOrNull(v.index) ?: return
+        val u = v.understood ?: return
+        val outcome = u.outcome ?: return
+        saveVisitOutcome(lead.ask, outcome, u.note.trim().ifEmpty { null }, u.tokenAmount, parseInstantOrNull(u.nextAt))
+        // Answered today, so the assistant does not ask about this visit again today.
+        lead.ask.contactId?.let {
+            AppPrefs.markAsked(getApplication<Application>(), java.time.LocalDate.now().toString(), "visit_check:$it")
+        }
+        voiceNext(v.copy(saved = v.saved + 1), "Saved.")
+    }
+
+    /** Skip this visit. It stays in "Waiting on an outcome". */
+    fun voiceSkip() {
+        val v = _state.value.voice ?: return
+        if (v.step == VoiceStep.Done || v.index >= v.leads.size) return
+        val lead = v.leads.getOrNull(v.index)
+        if (lead?.fromPrompt == true) logPrompt(lead.ask, answer = null, dismissed = true)
+        voiceNext(v.copy(skipped = v.skipped + 1), "Okay, skipped.")
+    }
+
+    private fun voiceNext(v: VoiceSession, said: String) {
+        val next = v.copy(index = v.index + 1, understood = null, confirming = false, heard = null)
+        set { it.copy(voice = next) }
+        if (next.index < next.leads.size) voiceAskLead(opening = "$said Next. ")
+        else voiceSay("$said ${voiceSummary(next)}", VoiceAfter.Done, understood = null, confirming = false)
+    }
+
+    /** Stop talking. Whatever was not saved stays where it was. */
+    fun stopVoiceCoach() {
+        val v = _state.value.voice ?: return
+        val lead = v.leads.getOrNull(v.index)
+        if (lead?.fromPrompt == true && v.step != VoiceStep.Done) logPrompt(lead.ask, answer = null, dismissed = true)
+        set { it.copy(voice = null) }
+    }
+
+    /** The visit card's buttons, for the visit voice could not finish. */
+    fun voiceUseButtons() {
+        val v = _state.value.voice ?: return
+        val lead = v.leads.getOrNull(v.index) ?: return
+        val ask = if (lead.fromPrompt) lead.ask else lead.ask.copy(shownAt = System.currentTimeMillis())
+        set { it.copy(voice = null, assistantAsk = ask) }
     }
 
     /** Best-effort record of the question and its answer. Never blocks the rep. */

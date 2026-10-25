@@ -235,6 +235,13 @@ fun AppRoot(vm: MainViewModel) {
         AssistantPromptSheet(vm)
     }
 
+    // The same visit question, out loud. Only ever opened by the rep (the
+    // visit card, or Home's "Waiting on an outcome"); tickAssistant stays
+    // quiet while it is open.
+    if (state.signedIn && state.voice != null) {
+        VoiceCoachSheet(vm)
+    }
+
     // Full-screen Settings overlay (below lead detail, so a lead opened from
     // settings shows on top and settings is dismissed cleanly).
     if (state.signedIn && state.showSettings) {
