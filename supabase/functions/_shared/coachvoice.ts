@@ -45,7 +45,9 @@ export const SYSTEM =
   "new words answer it or correct it. Keep every field of PREVIOUS — came, outcome and note included — unless her " +
   "new words clearly change it, and add what she adds. A leading 'nahi', 'no' or 'galat' after a read-back means " +
   "the read-back was wrong somewhere (most often the day or time); it does NOT by itself mean the customer did " +
-  "not come.";
+  "not come. When COACH SAID asked whether they will come on another day and she names no day, the outcome is " +
+  "\"no_show\" — or \"not_reachable\" if she could not reach them. When it asked how the visit went and she only " +
+  "says they will talk again, the outcome is \"follow_up\".";
 
 export const IST_MS = 5.5 * 3600_000;
 
