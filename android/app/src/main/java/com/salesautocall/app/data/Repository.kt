@@ -911,6 +911,25 @@ object Repository {
                 if (slot != null && content != null) CoachBrief(slot, content) else null
             },
             tip = obj["tip"]?.jsonPrimitive?.contentOrNull,
+            focus = (obj["focus"] as? JsonObject)?.let { f ->
+                f["habit"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.let { habit ->
+                    CoachFocus(
+                        habit = habit,
+                        say = f["say"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+                        isNew = f["isNew"]?.jsonPrimitive?.booleanOrNull == true,
+                    )
+                }
+            },
+            lastFocus = (obj["lastFocus"] as? JsonObject)?.let { f ->
+                val habit = f["habit"]?.jsonPrimitive?.contentOrNull
+                val result = f["result"]?.jsonPrimitive?.contentOrNull
+                if (!habit.isNullOrBlank() && result != null) CoachLastFocus(habit, result) else null
+            },
+            learned = (obj["learned"] as? JsonObject)?.let { l ->
+                val buyer = l["buyer"]?.jsonPrimitive?.contentOrNull
+                val reply = l["reply"]?.jsonPrimitive?.contentOrNull
+                if (!buyer.isNullOrBlank() && !reply.isNullOrBlank()) CoachLearned(buyer, reply, l["calls"]?.jsonPrimitive?.intOrNull ?: 0) else null
+            },
         )
     }
 

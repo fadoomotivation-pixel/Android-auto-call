@@ -134,6 +134,18 @@ jobs:
             echo "::warning::Node $(node --version) cannot strip TypeScript types, so the coach-voice test did not run."
           fi
 
+      # The buyer book goes into the brain every rep's coach quotes from, as
+      # "what moved buyers forward in our own calls". A count the model made
+      # up, or a reply from a call where the buyer walked away, is advice the
+      # whole team follows.
+      - name: Guard tests — the coach's brain holds only what the calls show
+        run: |
+          if node --experimental-strip-types -e '' 2>/dev/null; then
+            node --experimental-strip-types --no-warnings supabase/tests/buyerbook.test.mts
+          else
+            echo "::warning::Node $(node --version) cannot strip TypeScript types, so the buyer-book test did not run."
+          fi
+
       # Pinned, not "latest". Resolving "latest" costs an unauthenticated call
       # to the GitHub releases API, and that is exactly what failed the deploy
       # of 471447c: "Failed to resolve latest Supabase CLI release: rate limit
