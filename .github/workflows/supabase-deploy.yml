@@ -122,6 +122,18 @@ jobs:
       - name: Guard tests — the Pulse must not invent money or visits
         run: node supabase/tests/pulse-grounding.test.mjs
 
+      # The line the voice coach reads back is the line a rep says "yes" to,
+      # and yes saves it. This test imports the real module, which takes Node's
+      # type stripping (22.6+). An older runner says so and moves on, rather
+      # than holding every other function's deploy hostage to a Node version.
+      - name: Guard tests — the voice coach reads back only what she said
+        run: |
+          if node --experimental-strip-types -e '' 2>/dev/null; then
+            node --experimental-strip-types --no-warnings supabase/tests/coachvoice.test.mts
+          else
+            echo "::warning::Node $(node --version) cannot strip TypeScript types, so the coach-voice test did not run."
+          fi
+
       # Pinned, not "latest". Resolving "latest" costs an unauthenticated call
       # to the GitHub releases API, and that is exactly what failed the deploy
       # of 471447c: "Failed to resolve latest Supabase CLI release: rate limit
