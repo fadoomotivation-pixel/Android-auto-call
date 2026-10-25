@@ -4525,7 +4525,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** The mic button: listen now — over the coach, if it is still talking. */
     fun voiceListenAgain() {
         val v = _state.value.voice ?: return
-        if (v.step == VoiceStep.Thinking || v.step == VoiceStep.Done) return
+        // Past the last visit there is nothing left to answer, even while the goodbye is still being spoken.
+        if (v.step == VoiceStep.Thinking || v.step == VoiceStep.Done || v.index >= v.leads.size) return
         set { st -> st.copy(voice = v.copy(step = VoiceStep.Listening, turn = v.turn + 1, misses = 0, notice = null)) }
     }
 
@@ -4554,7 +4555,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     /** Skip this visit. It stays in "Waiting on an outcome". */
     fun voiceSkip() {
         val v = _state.value.voice ?: return
-        if (v.step == VoiceStep.Done) return
+        if (v.step == VoiceStep.Done || v.index >= v.leads.size) return
         val lead = v.leads.getOrNull(v.index)
         if (lead?.fromPrompt == true) logPrompt(lead.ask, answer = null, dismissed = true)
         voiceNext(v.copy(skipped = v.skipped + 1), "Okay, skipped.")

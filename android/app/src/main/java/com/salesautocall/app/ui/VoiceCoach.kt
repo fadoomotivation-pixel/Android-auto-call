@@ -538,7 +538,8 @@ fun VoiceCoachSheet(vm: MainViewModel) {
                 )
             }
 
-            if (v.step == VoiceStep.Done) {
+            // Past the last visit (the goodbye may still be playing): only Close.
+            if (v.step == VoiceStep.Done || lead == null) {
                 Spacer(Modifier.height(Space.l))
                 VoiceButton("Close", IosColors.Blue, AppColors.OnIndigo, Modifier.fillMaxWidth()) { vm.stopVoiceCoach() }
                 return@Column
