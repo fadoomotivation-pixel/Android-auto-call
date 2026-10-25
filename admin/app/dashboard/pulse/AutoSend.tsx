@@ -92,6 +92,13 @@ function hourLabel(h: number): string {
   return `${twelve}:00 ${ampm}`;
 }
 
+const box: React.CSSProperties = {
+  padding: "6px 10px", borderRadius: 8, border: "1px solid var(--border-strong)",
+  background: "var(--panel)", color: "var(--text)", fontSize: "var(--text-footnote)",
+};
+
+type Rep = { id: string; full_name: string | null; phone: string | null };
+
 export function AutoSend({ companyId, companyName }: { companyId: string; companyName?: string | null }) {
   const supabase = createClient();
   const [subs, setSubs] = useState<Sub[]>([]);
@@ -99,9 +106,9 @@ export function AutoSend({ companyId, companyName }: { companyId: string; compan
   const [open, setOpen] = useState(false);
   const [phone, setPhone] = useState("");
   const [label, setLabel] = useState("Founder");
-  // "" = the founder (whole team). Otherwise a telecaller's profile id.
-  const [who, setWho] = useState("");
-  const [reps, setReps] = useState<{ id: string; full_name: string | null }[]>([]);
+  const [reps, setReps] = useState<Rep[]>([]);
+  // Each telecaller's linked WhatsApp number, to fill in her own plan's number.
+  const [waNumbers, setWaNumbers] = useState<Record<string, string>>({});
   const [hour, setHour] = useState(19);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
@@ -114,10 +121,11 @@ export function AutoSend({ companyId, companyName }: { companyId: string; compan
   const [picked, setPicked] = useState<Set<string>>(new Set());
 
   const load = useCallback(async () => {
-    const [{ data, error }, { data: rs, error: rsErr }] = await Promise.all([
+    const [{ data, error }, { data: rs, error: rsErr }, { data: links }] = await Promise.all([
       supabase.from("pulse_subscribers").select("*").eq("company_id", companyId).order("created_at"),
-      supabase.from("profiles").select("id, full_name")
+      supabase.from("profiles").select("id, full_name, phone")
         .eq("company_id", companyId).eq("role", "salesperson").order("full_name"),
+      supabase.from("wa_rep_sessions").select("salesperson_id, wa_number").eq("company_id", companyId),
     ]);
     if (error || rsErr) {
       setMsg(error?.message || rsErr?.message || "Could not load who gets this report.");
@@ -125,7 +133,11 @@ export function AutoSend({ companyId, companyName }: { companyId: string; compan
       return;
     }
     setSubs((data ?? []) as Sub[]);
-    setReps((rs ?? []) as { id: string; full_name: string | null }[]);
+    setReps((rs ?? []) as Rep[]);
+    setWaNumbers(Object.fromEntries(
+      ((links ?? []) as { salesperson_id: string; wa_number: string | null }[])
+        .filter((l) => !!l.wa_number).map((l) => [l.salesperson_id, l.wa_number as string]),
+    ));
     setKnown(true);
   }, [supabase, companyId]);
 
@@ -147,11 +159,13 @@ export function AutoSend({ companyId, companyName }: { companyId: string; compan
     })();
   }, [supabase, companyId]);
 
-  /** Open the add form already set for a founder (the next one is "Founder 2", …) or a telecaller. */
-  function startAdd(kind: "founder" | "rep") {
-    const founders = subs.filter((s) => !s.salesperson_id).length;
-    setWho(kind === "rep" ? (reps[0]?.id ?? "") : "");
-    setLabel(founders === 0 ? "Founder" : `Founder ${founders + 1}`);
+  // Founders and partners here; each telecaller's own plan has its own list
+  // below, one switch per person.
+  const founders = subs.filter((s) => !s.salesperson_id);
+
+  /** Open the add form already named for the next founder ("Founder 2", …). */
+  function startAdd() {
+    setLabel(founders.length === 0 ? "Founder" : `Founder ${founders.length + 1}`);
     setPhone(""); setMsg(null); setOpen(true);
   }
 
@@ -172,19 +186,16 @@ export function AutoSend({ companyId, companyName }: { companyId: string; compan
     if (p.length < 11) { setMsg("Enter a WhatsApp number with country code — e.g. 919876543210."); return; }
     setBusy(true); setMsg(null);
     // Same number twice is an update, not a second daily message to one phone.
-    const repName = reps.find((r) => r.id === who)?.full_name ?? "Telecaller";
     const { error } = await supabase.from("pulse_subscribers")
       .upsert({
         company_id: companyId, phone: p,
-        // A rep row labels itself, because "Founder" sitting next to a
-        // telecaller's number is how the wrong person gets the team's figures.
-        label: who ? repName : (label.trim() || "Founder"),
-        salesperson_id: who || null,
+        label: label.trim() || "Founder",
+        salesperson_id: null,
         send_hour_ist: hour, active: true,
       }, { onConflict: "company_id,phone,salesperson_id" });
     setBusy(false);
     if (error) { setMsg(error.message); return; }
-    setPhone(""); setWho(""); setOpen(false);
+    setPhone(""); setOpen(false);
     void load();
   }
 
@@ -214,11 +225,6 @@ export function AutoSend({ companyId, companyName }: { companyId: string; compan
     void load();
   }
 
-  const box: React.CSSProperties = {
-    padding: "6px 10px", borderRadius: 8, border: "1px solid var(--border-strong)",
-    background: "var(--panel)", color: "var(--text)", fontSize: "var(--text-footnote)",
-  };
-
   return (
     <div className="card" style={{ marginBottom: 14 }}>
       <div className="toolbar">
@@ -226,17 +232,14 @@ export function AutoSend({ companyId, companyName }: { companyId: string; compan
         <span style={{ fontSize: "var(--text-caption1)", color: "var(--muted)" }}>
           {!known
             ? "Checking who gets this report. Not an empty list."
-            : subs.length === 0
-            ? "Add a number — the founder gets the whole team, a telecaller gets only their own day. Goes out on its own, every evening."
-            : `${subs.filter((s) => s.active).length} number${subs.filter((s) => s.active).length === 1 ? "" : "s"} getting ${companyName ? `${companyName}'s` : "this"} report daily.`}
+            : founders.length === 0
+            ? "Add the founder's number. They get the whole team's day, on its own, every evening."
+            : `${founders.filter((s) => s.active).length} number${founders.filter((s) => s.active).length === 1 ? "" : "s"} getting ${companyName ? `${companyName}'s` : "this"} report daily.`}
         </span>
         <span style={{ marginLeft: "auto", display: "flex", gap: 10 }}>
           {open
             ? <button className="link" onClick={() => setOpen(false)}>Cancel</button>
-            : <>
-                <button className="link" onClick={() => startAdd("founder")}>+ Founder</button>
-                {reps.length > 0 && <button className="link" onClick={() => startAdd("rep")}>+ Telecaller&apos;s own report</button>}
-              </>}
+            : <button className="link" onClick={startAdd}>+ Founder</button>}
         </span>
       </div>
 
@@ -252,20 +255,7 @@ export function AutoSend({ companyId, companyName }: { companyId: string; compan
 
       {open && (
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12, alignItems: "center" }}>
-          {/* WHO first, because it changes what the report is. Founder = the
-              whole team's roll-up; a telecaller = that one person's own day and
-              nobody else's numbers. Without this there was literally nowhere to
-              type a rep's number, so the only way a rep saw their own report
-              was a manager forwarding it by hand. */}
-          <select value={who} onChange={(e) => setWho(e.target.value)} style={{ ...box, width: 190 }}>
-            <option value="">Founder — whole team</option>
-            {reps.map((r) => (
-              <option key={r.id} value={r.id}>{r.full_name || "Telecaller"} — own report</option>
-            ))}
-          </select>
-          {!who && (
-            <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Founder" style={{ ...box, width: 110 }} />
-          )}
+          <input value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Founder" style={{ ...box, width: 110 }} />
           <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="9876543210" inputMode="tel" style={{ ...box, width: 170 }} />
           <select value={hour} onChange={(e) => setHour(Number(e.target.value))} style={box}>
             {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
@@ -275,25 +265,23 @@ export function AutoSend({ companyId, companyName }: { companyId: string; compan
           </button>
           <span style={{ fontSize: "var(--text-caption1)", color: "var(--muted)" }}>
             Indian numbers: 10 digits is enough, 91 is added for you.
-            {!who && " Add as many founders or partners as you like. Each gets it on their own WhatsApp, and can pick their own telecallers after saving."}
+            Add as many founders or partners as you like. Each gets it on their own WhatsApp, and can pick their own telecallers after saving.
           </span>
         </div>
       )}
 
-      {subs.map((s) => (
+      {founders.map((s) => (
         <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
           <span style={{ fontSize: "var(--text-footnote)", color: "var(--text)" }}>
             <strong>{s.label}</strong> · {s.phone}
             <span style={{ color: "var(--muted)", fontSize: "var(--text-caption1)" }}>
-              {" "}· {s.salesperson_id
-                ? "own report"
-                : s.include_reps?.length
-                  ? `${s.include_reps.length} telecaller${s.include_reps.length === 1 ? "" : "s"}: ${
-                      s.include_reps.map((id) => reps.find((r) => r.id === id)?.full_name ?? "removed").join(", ")}`
-                  : "whole team"}
+              {" "}· {s.include_reps?.length
+                ? `${s.include_reps.length} telecaller${s.include_reps.length === 1 ? "" : "s"}: ${
+                    s.include_reps.map((id) => reps.find((r) => r.id === id)?.full_name ?? "removed").join(", ")}`
+                : "whole team"}
             </span>
           </span>
-          {!s.salesperson_id && reps.length > 0 && picking !== s.id && (
+          {reps.length > 0 && picking !== s.id && (
             <button className="link" onClick={() => openPicker(s)} style={{ fontSize: "var(--text-caption1)" }}>
               Choose telecallers
             </button>
@@ -386,6 +374,221 @@ export function AutoSend({ companyId, companyName }: { companyId: string; compan
       ))}
 
       {msg && <div style={{ marginTop: 10, fontSize: "var(--text-caption1)", color: msg.startsWith("Handed") ? "var(--warn)" : "var(--bad)" }}>{msg}</div>}
+
+      {known && (reps.length > 0 || subs.some((s) => !!s.salesperson_id)) && (
+        <RepPlans
+          companyId={companyId} reps={reps} waNumbers={waNumbers}
+          rows={subs.filter((s) => !!s.salesperson_id)}
+          sendingId={sendingId} onSendNow={(s) => void sendNow(s)} onChanged={() => void load()}
+        />
+      )}
+    </div>
+  );
+}
+
+/**
+ * TELECALLERS' OWN DAILY PLAN: ONE SWITCH PER PERSON.
+ *
+ * The founder: "admin apne hisab se on krega". The admin decides, telecaller
+ * by telecaller, and whoever is hired later appears here by herself, Off.
+ * There is no company-wide switch on purpose: a WhatsApp landing on someone's
+ * phone every evening is a decision about that person.
+ *
+ * Off keeps her row, and its delivery history; it never deletes it. Her number
+ * fills itself in from her profile or her linked WhatsApp when one is known,
+ * and Preview builds tonight's real plan without sending anything.
+ */
+function RepPlans({ companyId, reps, waNumbers, rows, sendingId, onSendNow, onChanged }: {
+  companyId: string;
+  reps: Rep[];
+  waNumbers: Record<string, string>;
+  /** Every telecaller row of this company, on or off. */
+  rows: Sub[];
+  sendingId: string | null;
+  onSendNow: (s: Sub) => void;
+  onChanged: () => void;
+}) {
+  const supabase = createClient();
+  // What the admin has typed or picked and not saved yet, per telecaller.
+  const [draft, setDraft] = useState<Record<string, { phone: string; hour: number }>>({});
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ repId: string; text: string | null; error: string | null; loading: boolean } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  // Hers, on first. An old second row never decides what the switch shows.
+  const rowOf = (repId: string) => {
+    const mine = rows.filter((s) => s.salesperson_id === repId);
+    return mine.find((s) => s.active) ?? mine[0] ?? null;
+  };
+  const known = (r: Rep) => r.phone?.trim() || waNumbers[r.id] || "";
+  const field = (r: Rep) => {
+    const row = rowOf(r.id);
+    return draft[r.id] ?? { phone: row?.phone ?? known(r), hour: row?.send_hour_ist ?? 19 };
+  };
+  const forget = (repId: string) => setDraft((d) => {
+    const next = { ...d };
+    delete next[repId];
+    return next;
+  });
+
+  async function setOn(r: Rep, on: boolean) {
+    setErr(null);
+    const mine = rows.filter((s) => s.salesperson_id === r.id);
+    if (!on) {
+      if (mine.length === 0) return;
+      setBusyId(r.id);
+      // Every row she has, so an old duplicate can never keep sending.
+      const { error } = await supabase.from("pulse_subscribers").update({ active: false }).in("id", mine.map((s) => s.id));
+      setBusyId(null);
+      if (error) setErr(error.message);
+      onChanged();
+      return;
+    }
+    const f = field(r);
+    const phone = normalise(f.phone);
+    if (phone.length < 11) {
+      setErr(`Add ${r.full_name || "this telecaller"}'s WhatsApp number first. 10 digits is enough.`);
+      return;
+    }
+    const row = rowOf(r.id);
+    const label = r.full_name?.trim() || "Telecaller";
+    setBusyId(r.id);
+    const { error } = row
+      ? await supabase.from("pulse_subscribers")
+        .update({ active: true, phone, send_hour_ist: f.hour, label }).eq("id", row.id)
+      : await supabase.from("pulse_subscribers")
+        .insert({ company_id: companyId, salesperson_id: r.id, phone, label, send_hour_ist: f.hour, active: true });
+    setBusyId(null);
+    if (error) { setErr(error.message); return; }
+    forget(r.id);
+    onChanged();
+  }
+
+  /** A new time or number. Saved at once while she is on; kept for the switch while she is off. */
+  async function change(r: Rep, next: { phone: string; hour: number }) {
+    setDraft((d) => ({ ...d, [r.id]: next }));
+    const row = rowOf(r.id);
+    if (!row?.active) return;
+    const phone = normalise(next.phone);
+    if (phone.length < 11) {
+      setErr(`That number for ${r.full_name || "this telecaller"} is too short, so nothing was changed.`);
+      return;
+    }
+    setErr(null);
+    const { error } = await supabase.from("pulse_subscribers")
+      .update({ phone, send_hour_ist: next.hour }).eq("id", row.id);
+    if (error) { setErr(error.message); return; }
+    forget(r.id);
+    onChanged();
+  }
+
+  async function showPreview(r: Rep) {
+    if (preview?.repId === r.id && !preview.loading) { setPreview(null); return; }
+    setPreview({ repId: r.id, text: null, error: null, loading: true });
+    const { data, error } = await supabase.functions.invoke<{ ok: boolean; preview?: string | null; error?: string }>(
+      "pulse-broadcast", { body: { rep_plan: { salesperson_id: r.id } } },
+    );
+    setPreview({
+      repId: r.id, loading: false,
+      text: data?.ok ? (data.preview ?? null) : null,
+      error: data?.ok ? null : (data?.error || error?.message || "Could not build her plan."),
+    });
+  }
+
+  const onCount = reps.filter((r) => rowOf(r.id)?.active).length;
+  // A row whose person is no longer a telecaller here. It would otherwise be
+  // in neither list while it may still be sending.
+  const gone = rows.filter((s) => !reps.some((r) => r.id === s.salesperson_id));
+
+  async function switchOff(s: Sub) {
+    const { error } = await supabase.from("pulse_subscribers").update({ active: false }).eq("id", s.id);
+    if (error) setErr(error.message);
+    onChanged();
+  }
+
+  return (
+    <div style={{ marginTop: 16, paddingTop: 12, borderTop: "1px solid var(--border)" }}>
+      <strong style={{ color: "var(--text)", fontSize: "var(--text-subheadline)" }}>Telecallers&apos; own daily plan</strong>
+      <span style={{ fontSize: "var(--text-caption1)", color: "var(--muted)", marginLeft: 8 }}>
+        {onCount} of {reps.length} on
+      </span>
+      <div style={{ fontSize: "var(--text-caption1)", color: "var(--muted)", marginTop: 3, lineHeight: 1.5 }}>
+        Her own WhatsApp at the time you pick: who to call first, who is waiting for her reply, what she
+        promised on her calls, visits to confirm. Only her own leads, never the team&apos;s numbers.
+        Everyone is off until you switch them on, and new telecallers appear here off.
+      </div>
+
+      {reps.map((r) => {
+        const row = rowOf(r.id);
+        const on = !!row?.active;
+        const f = field(r);
+        // Say where a number we filled in came from, so nobody has to guess whose it is.
+        const filled = !row && !draft[r.id] && f.phone
+          ? (r.phone?.trim() ? "from her profile" : "her linked WhatsApp")
+          : null;
+        const v = row?.last_sent_at ? verdict(row.last_status, row.last_sent_at) : null;
+        return (
+          <div key={r.id} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border)" }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 150, fontSize: "var(--text-footnote)", color: "var(--text)" }}>
+              <input type="checkbox" checked={on} disabled={busyId === r.id}
+                onChange={(e) => void setOn(r, e.target.checked)} />
+              <strong>{r.full_name || "Telecaller"}</strong>
+            </label>
+            <input value={f.phone} placeholder="Her WhatsApp number" inputMode="tel" style={{ ...box, width: 170 }}
+              onChange={(e) => setDraft((d) => ({ ...d, [r.id]: { ...f, phone: e.target.value } }))}
+              onBlur={() => { if (draft[r.id]) void change(r, f); }} />
+            {filled && <span style={{ fontSize: "var(--text-caption1)", color: "var(--muted)" }}>{filled}</span>}
+            <select value={f.hour} onChange={(e) => void change(r, { ...f, hour: Number(e.target.value) })} style={box}>
+              {Array.from({ length: 24 }, (_, h) => <option key={h} value={h}>{hourLabel(h)}</option>)}
+            </select>
+            <button className="link" onClick={() => void showPreview(r)} style={{ fontSize: "var(--text-caption1)" }}>
+              {preview?.repId === r.id && !preview.loading ? "Hide preview" : "Preview"}
+            </button>
+            {on && row && (
+              <button className="link" onClick={() => onSendNow(row)} disabled={sendingId === row.id}
+                style={{ fontSize: "var(--text-caption1)" }}>
+                {sendingId === row.id ? "Sending…" : "Send now"}
+              </button>
+            )}
+            {v && row?.last_sent_at && (
+              <span style={{ fontSize: "var(--text-caption1)", color: v.color }} title={v.hint}>
+                {v.label} {ist(row.last_sent_at)}
+              </span>
+            )}
+            {on && row?.last_status === "failed" && row.last_error && (
+              <div style={{ flexBasis: "100%", fontSize: "var(--text-caption1)", color: "var(--bad)", lineHeight: 1.5 }}>
+                {row.last_error}
+              </div>
+            )}
+            {preview?.repId === r.id && (
+              <div style={{ flexBasis: "100%" }}>
+                {preview.loading
+                  ? <span style={{ fontSize: "var(--text-caption1)", color: "var(--muted)" }}>Building her plan from today&apos;s real data…</span>
+                  : preview.error
+                  ? <span style={{ fontSize: "var(--text-caption1)", color: "var(--bad)" }}>{preview.error}</span>
+                  : (
+                    <pre style={{
+                      margin: 0, whiteSpace: "pre-wrap", fontSize: "var(--text-caption1)", lineHeight: 1.55,
+                      background: "var(--tint)", border: "1px solid var(--border)", borderRadius: 12,
+                      padding: "11px 13px", fontFamily: "inherit", color: "var(--text)",
+                    }}>{preview.text ?? "Nothing in her plan today."}</pre>
+                  )}
+              </div>
+            )}
+          </div>
+        );
+      })}
+
+      {gone.map((s) => (
+        <div key={s.id} style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", marginTop: 10, paddingTop: 10, borderTop: "1px solid var(--border)", fontSize: "var(--text-footnote)", color: "var(--muted)" }}>
+          <strong style={{ color: "var(--text)" }}>{s.label}</strong> · {s.phone} · no longer a telecaller in this company
+          {s.active
+            ? <button className="link" onClick={() => void switchOff(s)} style={{ fontSize: "var(--text-caption1)" }}>Switch off</button>
+            : <span style={{ fontSize: "var(--text-caption1)" }}>off</span>}
+        </div>
+      ))}
+
+      {err && <div style={{ marginTop: 10, fontSize: "var(--text-caption1)", color: "var(--bad)" }}>{err}</div>}
     </div>
   );
 }

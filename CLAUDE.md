@@ -127,6 +127,9 @@ migrations in `supabase/migrations/`).
   Never build a list for one window only, and never print "+N more" without
   the place where the N are. A telecaller gets HER plan, not the founder's
   report about her (`repText` is the founder's).
+  - Who gets her own plan on WhatsApp is the admin's call, telecaller by telecaller (Daily Pulse → "Telecallers' own
+    daily plan": one switch each, new telecallers start off). Never auto-enrol reps, and never switch one on from
+    code.
 - **The weekly report card** (`_shared/weekreview.ts`, `rep-week-review`, sent by
   pulse-broadcast Monday 10 AM): numbers + feedback from the rep's own recorded
   calls. Patterns are counted in code; ONE AI call per rep per week writes the

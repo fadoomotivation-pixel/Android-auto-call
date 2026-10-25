@@ -6,6 +6,23 @@ entry before you start, and add an entry after every change.**
 
 ---
 
+## 2026-10-25 — Claude Code (each telecaller's own daily plan: one switch per person, the admin decides)
+- **Founder:** "Future me kisi ka bhi hoga, admin apne hisab se on krega, is hisab se banao." Any telecaller can get her
+  own plan, and the admin switches it on as they see fit.
+- **Found:** only Nidhi had it. Ankita's and Shweta's rows existed but were switched off. Adding one meant a hidden
+  "+ Telecaller's own report" link and typing the number by hand. Six active reps have no number on file.
+- **Daily Pulse → each company's "Send this to WhatsApp automatically" card** now has two lists:
+  - Founders, with the add form as before; it is founder-only now.
+  - **Telecallers' own daily plan**: every telecaller of that company, one On/Off switch each.
+    - The number is filled in from her profile or her linked WhatsApp, and says which.
+    - Time defaults to 7 PM.
+    - Preview builds tonight's real plan without sending; Send now; last delivery status.
+    - Off keeps the row. New telecallers appear here, off.
+- **Nobody was switched on by this change.**
+- **pulse-broadcast:** `{rep_plan:{salesperson_id}}` previews a telecaller's plan before she has a row (same
+  buildText → repPlanFor). It sends nothing and is company-checked.
+- **CLAUDE.md:** never auto-enrol reps, and never switch one on from code.
+
 ## 2026-10-25 — Claude Code (Talk to the coach: the visit question, out loud)
 - **Founder:** "ek aisa ai coach … bolne wala, interactive baat kre, baat karke puche site visit hui ya nahi or update
   kr de". He wants a coach that talks, asks whether the site visit happened, and updates the CRM.
