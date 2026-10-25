@@ -6,6 +6,20 @@ entry before you start, and add an entry after every change.**
 
 ---
 
+## 2026-10-25 — Claude Code (handoff #2 for Cursor)
+- **Founder:** give Cursor a knowledge transfer again, covering the work done since the first handoff.
+- **Written:** `docs/CURSOR_HANDOFF_2.md`. It covers PRs #565–#569:
+  - Today's Plan (0236).
+  - Voice coach.
+  - Per-telecaller own plan.
+  - Coach calls (0237).
+  - Buyer book + persona focus + new call screen (0238).
+- **Also in the file:**
+  - Corrections to handoff #1: next migration is **0239**, 0238 is NOT applied yet, and the AI chain changes.
+  - Live state on 25 Oct.
+  - What is next, in order.
+  - New traps.
+
 ## 2026-10-25 — Claude Code (the coach learns from the team's calls; the coach call looks like a call)
 - **Founder:** the coach's brain and persona should keep getting stronger on their own, from the telecallers'
   conversations. And the "coach is calling" screen should look better.
