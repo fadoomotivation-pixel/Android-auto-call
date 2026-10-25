@@ -372,6 +372,13 @@ private fun VisitCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                         Choice("Not yet — I'll find out", VisitNeutral, Modifier.fillMaxWidth()) {
                             vm.assistantVisitUnknown()
                         }
+                        Spacer(Modifier.height(8.dp))
+                        // Not an answer, so not in the answers' colour: the
+                        // same question, asked out loud (VoiceCoach.kt). It
+                        // saves through the same lines these buttons use.
+                        Choice("Answer by voice", Jade, Modifier.fillMaxWidth(), sub = "Speak in Hindi or English") {
+                            vm.voiceFromAsk()
+                        }
                     }
 
                     "came" -> {

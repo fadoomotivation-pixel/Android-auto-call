@@ -6,6 +6,42 @@ entry before you start, and add an entry after every change.**
 
 ---
 
+## 2026-10-25 — Claude Code (Talk to the coach: the visit question, out loud)
+- **Founder:** "ek aisa ai coach … bolne wala, interactive baat kre, baat karke puche site visit hui ya nahi or update
+  kr de". He wants a coach that talks, asks whether the site visit happened, and updates the CRM.
+- **How it works:**
+  - The phone speaks the question with its own text-to-speech (en-IN) and listens with its own recogniser (hi-IN first,
+    en-IN fallback). Both are free and on every phone.
+  - `coach-voice` (new edge fn, JWT, her lead read through RLS) turns what she said into the visit card's own outcome
+    code, plus a next time, a token and a note. It returns one line to read back, ending "Shall I save it?".
+- **Nothing is saved until she says yes or taps Save.** The save then goes through `MainViewModel.saveVisitOutcome`,
+  the same lines the card's buttons use (`assistantVisitOutcome` now calls it).
+- **The read-back is built by code** (`_shared/coachvoice.ts` `sayBack`), never written by the model.
+  - A half answer ("haan, aaye the") gets the missing half asked for.
+  - A correction ("nahi nahi, Tuesday ko 4 baje") goes back with `previous` + `asked` and changes only what she
+    corrects.
+  - What she said a turn ago is kept (`normalize(…, previous)`).
+  - A follow-up with no day ends as no_show / not_reachable / follow_up rather than repeating the question.
+- **On the phone:** yes / no / skip / stop are read locally (`voiceYesNo`, `voiceCommand`; Devanagari-safe with
+  `\p{M}`). Yes means yes was all she said, and any "no" wins. Two turns with no progress and it stops, then offers the
+  card's buttons.
+- **Ways in, both opened by her:** "Answer by voice" on the visit card, and "Answer all N by voice" under Home's
+  "Waiting on an outcome". It is NOT a second prompt engine, and tickAssistant is quiet while it runs. A SIM call stops
+  it.
+- **chat.ts:**
+  - Per-call `timeoutMs`; the coach uses 12 s, the 45 s default stays.
+  - Groq moves to its next model on a per-minute 429 and on `json_validate_failed`. Groq meters each model
+    separately, and on 25 Oct it was the only provider answering (Mistral 429, Cerebras 402, Gemini 503, OpenRouter no
+    key).
+- **Tested:**
+  - 30+ real Hindi/Hinglish/English/Devanagari answers via the service-key dry run (`{test:true, said, previous,
+    asked}`), including corrections and half answers.
+  - A burst of 10 at once all answered.
+  - `supabase/tests/coachvoice.test.mts` runs in the deploy workflow (needs Node 22.6+, skips with a warning
+    otherwise).
+  - Android: `VoiceCoachTest` (yes/no, commands, Devanagari, visit-day words).
+- **Manifest:** `<queries>` for RecognitionService and TTS_SERVICE. Without them Android 11+ hides both engines.
+
 ## 2026-10-24 — Claude Code (one Today's Plan: app, web app and her Daily Pulse WhatsApp read rep_plan())
 - **Founder:** Nidhi's pulse said "19 things you said on a call are still not done … (+18 more)". "What will +18 tell her?"
   Also "android me kuch or aaye, waha kuch or", i.e. the app and the other screens must never disagree. Build a Daily Pulse

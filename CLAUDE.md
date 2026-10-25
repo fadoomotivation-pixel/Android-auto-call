@@ -112,6 +112,13 @@ migrations in `supabase/migrations/`).
   including dismissals, working hours only, never over a call/dialler/sheet. If
   you add a prompt, add it to that engine — a second scheduler is how this turns
   into spam and gets swiped away unread.
+- **Talk to the coach** (`ui/VoiceCoach.kt` + `coach-voice` fn) is the visit question OUT LOUD.
+  - The phone speaks and listens with its own free engines. `coach-voice` reads what she meant (Hindi/Hinglish/English)
+    into the card's outcome code. The read-back line is built by code (`_shared/coachvoice.ts`), never by the model.
+  - NOTHING saves until she says yes (or taps Save), and then only via `MainViewModel.saveVisitOutcome`, the card
+    buttons' own lines. Never give voice a save path of its own.
+  - It opens only when she starts it (visit card "Answer by voice", Home "Waiting on an outcome"). It is not a second
+    prompt engine.
 - **One Today's Plan, three windows** (`rep_plan()`, migration 0236): the
   Android Home, the /app web app and the telecaller's own Daily Pulse WhatsApp
   (`_shared/repplan.ts`) all read it: Call now (order = `v_lead_workstate.call_tier`,
