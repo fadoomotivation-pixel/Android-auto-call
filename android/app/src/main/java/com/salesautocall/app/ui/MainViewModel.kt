@@ -4722,7 +4722,8 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val facts = callFacts().copy(pendingVisits = pending)
         val spoken = if (morning) morningScript(facts) else eveningScript(facts)
         val lines = spoken.lines().dropLast(1)
-        return (if (pending > 0) lines + "$pending visits are waiting for an outcome. Answer them on Home, under Waiting on an outcome."
+        val waiting = if (pending == 1) "1 visit is waiting for an outcome. Answer it" else "$pending visits are waiting for an outcome. Answer them"
+        return (if (pending > 0) lines + "$waiting on Home, under Waiting on an outcome."
             else lines).joinToString("\n")
     }
 
