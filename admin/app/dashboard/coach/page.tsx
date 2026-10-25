@@ -7,6 +7,7 @@ import { CoachPanel } from "./CoachPanel";
 import { KnowledgeBase } from "./KnowledgeBase";
 import { BestCalls, type Row as BestRow } from "./BestCalls";
 import { WeeklyCards } from "./WeeklyCards";
+import { BuyerBook } from "./BuyerBook";
 
 type Digest = {
   id: string;
@@ -47,6 +48,9 @@ export default async function CoachPage({
       )}
 
       <CoachPanel companyId={isSuper ? scope.companyId : null} />
+
+      {/* The brain growing on its own: what buyers keep saying, and what moved them. */}
+      <BuyerBook isSuper={isSuper} initialCompanyId={isSuper ? scope.companyId : null} />
 
       {/* What each telecaller hears about their own calls every Monday. */}
       <WeeklyCards isSuper={isSuper} initialCompanyId={isSuper ? scope.companyId : null} />

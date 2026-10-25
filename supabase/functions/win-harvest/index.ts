@@ -12,13 +12,22 @@
 //   POST { contact_id }            (rep/admin JWT)  → harvest that one lead.
 //   POST { mode:"scan", limit }    (service key)    → batch: newly-won leads
 //                                                     that don't have a win yet.
+//   POST { mode:"book", limit, company_id? } (service key, nightly)
+//        → the buyer book: what buyers keep saying on the company's calls, and
+//          what moved them forward (_shared/buyerbook.ts). Rebuilt whole each
+//          night from the last 30 days, so it is always about today's buyers.
 //
 // Linked, not duplicated: it embeds with the SAME gte-small model and writes to
 // the SAME knowledge_chunks table that knowledge-ingest / rep-coach / rag-ask
-// use — no parallel store.
+// use — no parallel store. (buyer_book only lets a manager read the book; the
+// coach retrieves it from knowledge_chunks like everything else.)
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient, type SupabaseClient } from "jsr:@supabase/supabase-js@2";
 import { loadStages, isWon, labelOf } from "../_shared/stage.ts";
+import { askJson } from "../_shared/chat.ts";
+import {
+  BOOK_DAYS, BOOK_SYSTEM, type BookCall, bookChunk, bookNotes, pickCalls, validateBook,
+} from "../_shared/buyerbook.ts";
 
 const SUPABASE_URL = Deno.env.get("SUPABASE_URL")!;
 const ANON = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -165,6 +174,56 @@ async function harvestOne(admin: SupabaseClient, contactId: string): Promise<boo
   }
 }
 
+/** Fewer summarised calls than this in the window, and there is no pattern to find. */
+const BOOK_MIN_CALLS = 20;
+
+/**
+ * One company's buyer book, rebuilt from its last 30 days of calls. The old
+ * book is replaced only once the new one is fully embedded: a model that is
+ * down tonight leaves yesterday's book standing, never an empty one.
+ */
+async function buildBook(admin: SupabaseClient, companyId: string): Promise<{ ok: boolean; entries?: number; error?: string }> {
+  const since = new Date(Date.now() - BOOK_DAYS * 86400_000).toISOString();
+  const { data: rows } = await admin.from("call_logs")
+    .select("id, started_at, duration_seconds, summary, suggested_disposition, ai_actions")
+    .eq("company_id", companyId).gte("started_at", since).gte("duration_seconds", 45)
+    .not("summary", "is", null)
+    .order("started_at", { ascending: false }).limit(500);
+  const calls = pickCalls((rows ?? []) as BookCall[]);
+  if (calls.length < BOOK_MIN_CALLS) return { ok: false, error: `Only ${calls.length} calls to learn from.` };
+
+  const out = await askJson(BOOK_SYSTEM, `CALL NOTES (newest first):\n${bookNotes(calls)}`, 0.2);
+  if (!out.data) return { ok: false, error: out.error ?? "no model answered" };
+  const book = validateBook(out.data, calls);
+  if (!book.length) return { ok: false, error: "No worry came up in 3 or more calls." };
+
+  const chunks: Array<{ slug: string; title: string; content: string; embedding: unknown }> = [];
+  for (const e of book) {
+    const { title, content } = bookChunk(e);
+    const embedding = await embedModel.run(content.slice(0, 1200), { mean_pool: true, normalize: true });
+    chunks.push({ slug: e.slug, title, content, embedding });
+  }
+
+  await admin.from("knowledge_chunks").delete().eq("company_id", companyId).eq("source_kind", "objection");
+  const { data: stored, error } = await admin.from("knowledge_chunks").insert(chunks.map((c) => ({
+    company_id: companyId, source_kind: "objection", source_id: `objection:${c.slug}`,
+    title: c.title, content: c.content, embedding: c.embedding,
+  }))).select("id, source_id");
+  if (error) return { ok: false, error: error.message };
+  const idOf = new Map(((stored ?? []) as { id: string; source_id: string }[]).map((r) => [r.source_id, r.id]));
+
+  const builtAt = new Date().toISOString();
+  await admin.from("buyer_book").delete().eq("company_id", companyId);
+  const { error: rowsErr } = await admin.from("buyer_book").insert(book.map((e) => ({
+    company_id: companyId, slug: e.slug, buyer_says: e.buyer_says, calls: e.calls,
+    reply: e.reply, reply_calls: e.reply_calls, chunk_id: idOf.get(`objection:${e.slug}`) ?? null,
+    built_from: calls.length, built_at: builtAt,
+  })));
+  // The brain has the book either way; this only says the manager's copy failed.
+  if (rowsErr) return { ok: false, entries: book.length, error: `stored in the brain, not in buyer_book: ${rowsErr.message}` };
+  return { ok: true, entries: book.length };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
 
@@ -172,6 +231,33 @@ Deno.serve(async (req) => {
   const bearer = auth.replace(/^Bearer\s+/i, "").trim();
   const admin = createClient(SUPABASE_URL, SERVICE);
   const body = await req.json().catch(() => ({} as Record<string, unknown>));
+
+  // ---- Nightly: the buyer book, a company or two a run. ----
+  if (bearer === SERVICE && body.mode === "book") {
+    if (typeof body.company_id === "string") {
+      return json({ ...(await buildBook(admin, body.company_id)), company_id: body.company_id });
+    }
+    const limit = Math.min(Math.max(Number(body.limit) || 2, 1), 3);
+    const since = new Date(Date.now() - BOOK_DAYS * 86400_000).toISOString();
+    const { data: recent } = await admin.from("call_logs").select("company_id")
+      .gte("started_at", since).gte("duration_seconds", 45).not("summary", "is", null)
+      .not("company_id", "is", null).limit(5000);
+    const n = new Map<string, number>();
+    for (const r of (recent ?? []) as { company_id: string }[]) n.set(r.company_id, (n.get(r.company_id) ?? 0) + 1);
+    const ids = [...n.entries()].filter(([, k]) => k >= BOOK_MIN_CALLS).map(([id]) => id);
+    if (!ids.length) return json({ ok: true, built: 0 });
+    const { data: books } = await admin.from("buyer_book").select("company_id, built_at").in("company_id", ids);
+    const last = new Map<string, string>();
+    for (const b of (books ?? []) as { company_id: string; built_at: string }[]) {
+      if (!last.has(b.company_id) || b.built_at > last.get(b.company_id)!) last.set(b.company_id, b.built_at);
+    }
+    // Once a night: a book built in the last 20 hours is tonight's.
+    const fresh = Date.now() - 20 * 3600_000;
+    const due = ids.filter((id) => !last.has(id) || Date.parse(last.get(id)!) < fresh).slice(0, limit);
+    const results = [];
+    for (const id of due) results.push({ company_id: id, ...(await buildBook(admin, id).catch((e) => ({ ok: false, error: String(e) }))) });
+    return json({ ok: true, built: results.filter((r) => r.ok).length, results });
+  }
 
   // ---- Service scan: harvest recently-won leads that have no win yet. ----
   if (bearer === SERVICE) {

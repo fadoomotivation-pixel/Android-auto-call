@@ -11,6 +11,13 @@
 // Her phrases are kept only if she really wrote them: every one is checked
 // against her own messages, so a persona can never put words in her mouth.
 //
+// It is also how the coach knows her. Each persona carries ONE focus: the habit
+// that would win her the most deals, with the words to say. A focus is kept
+// for a week, because a goal that changes every night is noise. When the week
+// is up, the coach reads her newest calls for whether she got better at it,
+// keeps that answer in focus_history, and sets the next focus, so the coach
+// that rings her in the morning remembers what it asked of her last week.
+//
 //   cron (service key)  { mode: "build", limit }    reps with new calls since the last build
 //   admin (JWT)         { mode: "get" | "rebuild", salesperson_id }
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
@@ -32,6 +39,24 @@ const json = (o: unknown, s = 200) =>
 /** Fewer than this and it is a guess about a person, not a description of one. */
 const MIN_CALLS = 5;
 const DAYS = 21;
+/** How long a focus stands before the coach checks it and sets the next. */
+const FOCUS_DAYS = 7;
+
+type Focus = { habit: string; say: string; set_at: string };
+type FocusResult = { habit: string; set_at: string; result: "better" | "same" | "not_seen"; evidence: string; checked_at: string };
+
+const FOCUS_ASK =
+  ' Also include "focus": {"habit": string, "say": string}. focus.habit: the ONE habit that would win her the ' +
+  "most deals this week, seen in her calls (often her biggest watch_out), max 14 words, said kindly, starting " +
+  "with a verb, e.g. \"Fix the visit day before you end the call\". focus.say: the exact words for her to say on " +
+  "a call to do it, max 25 words, simple Indian English. If a line under WHAT HAS WORKED IN YOUR COMPANY fits, " +
+  "use it.";
+
+const LAST_FOCUS_ASK =
+  ' Her focus for the past week is given under LAST WEEK\'S FOCUS. Also include "last_focus": {"result": ' +
+  '"better"|"same"|"not_seen", "evidence": string}. result "better" only if her newest calls clearly show she ' +
+  'now does it; "same" if they show she still misses it; "not_seen" if the notes cannot tell. evidence: max 20 ' +
+  "words, from the notes.";
 
 const SYSTEM =
   "You describe ONE Indian real-estate telecaller from short notes on her own recorded calls and her own " +
@@ -50,9 +75,37 @@ const SYSTEM =
 
 type Rep = { id: string; company_id: string; full_name: string | null };
 
+/**
+ * The focus she carries out of tonight's build. Inside its week it stands as
+ * it is. After it, last week's goes into the history with what her calls
+ * showed, and the new one starts its week. A night the model gives no habit
+ * changes nothing: she keeps the one she has, and it is checked next time.
+ */
+function nextFocus(
+  old: { focus?: Focus; focus_history?: FocusResult[] },
+  needFocus: boolean,
+  data: Record<string, unknown>,
+): { focus?: Focus; focus_history: FocusResult[] } {
+  const history = Array.isArray(old.focus_history) ? old.focus_history.slice(0, 4) : [];
+  const kept = { ...(old.focus?.habit ? { focus: old.focus } : {}), focus_history: history };
+  if (!needFocus) return kept;
+  const f = data.focus as { habit?: unknown; say?: unknown } | undefined;
+  const habit = typeof f?.habit === "string" ? f.habit.trim().slice(0, 120) : "";
+  if (!habit) return kept;
+  const now = new Date().toISOString();
+  if (old.focus?.habit) {
+    const l = data.last_focus as { result?: unknown; evidence?: unknown } | undefined;
+    const result = l?.result === "better" || l?.result === "same" ? l.result : "not_seen";
+    const evidence = typeof l?.evidence === "string" ? l.evidence.trim().slice(0, 160) : "";
+    history.unshift({ habit: old.focus.habit, set_at: old.focus.set_at, result, evidence, checked_at: now });
+  }
+  const say = typeof f?.say === "string" ? f.say.trim().slice(0, 200) : "";
+  return { focus: { habit, say, set_at: now }, focus_history: history.slice(0, 4) };
+}
+
 async function build(admin: SupabaseClient, rep: Rep): Promise<{ ok: boolean; error?: string; persona?: unknown }> {
   const since = new Date(Date.now() - DAYS * 86400_000).toISOString();
-  const [{ data: calls }, { data: msgs }] = await Promise.all([
+  const [{ data: calls }, { data: msgs }, { data: prev }, { data: book }] = await Promise.all([
     admin.from("call_logs")
       .select("started_at, duration_seconds, summary, suggested_disposition, coach_feedback(rating, good, improve)")
       .eq("salesperson_id", rep.id).gte("started_at", since).gte("duration_seconds", 45)
@@ -60,7 +113,15 @@ async function build(admin: SupabaseClient, rep: Rep): Promise<{ ok: boolean; er
     admin.from("wa_observed_messages")
       .select("body").eq("salesperson_id", rep.id).eq("direction", "out").is("archived_at", null)
       .not("body", "is", null).order("sent_at", { ascending: false }).limit(120),
+    admin.from("rep_personas").select("persona").eq("salesperson_id", rep.id).maybeSingle(),
+    // What has moved buyers forward on her company's calls (win-harvest mode book).
+    admin.from("buyer_book").select("buyer_says, reply").eq("company_id", rep.company_id)
+      .not("reply", "is", null).order("calls", { ascending: false }).limit(6),
   ]);
+  const old = (prev?.persona ?? {}) as { focus?: Focus; focus_history?: FocusResult[] };
+  const focusAge = old.focus?.set_at ? Date.now() - Date.parse(old.focus.set_at) : Infinity;
+  const needFocus = !old.focus?.habit || focusAge >= FOCUS_DAYS * 86400_000;
+  const checkLast = needFocus && !!old.focus?.habit;
   const callRows = (calls ?? []) as Array<{
     started_at: string; duration_seconds: number; summary: string; suggested_disposition: string | null;
     coach_feedback: { rating: number | null; good: string | null; improve: string | null }
@@ -73,8 +134,10 @@ async function build(admin: SupabaseClient, rep: Rep): Promise<{ ok: boolean; er
 
   const callLines = callRows.map((c, i) => {
     const fb = Array.isArray(c.coach_feedback) ? c.coach_feedback[0] : c.coach_feedback;
+    // The date lets "is she better at it now" be read off her newest calls.
+    const day = new Date(c.started_at).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short" });
     return [
-      `Call ${i + 1} · ${Math.max(1, Math.round(c.duration_seconds / 60))} min`,
+      `Call ${i + 1} · ${day} · ${Math.max(1, Math.round(c.duration_seconds / 60))} min`,
       c.suggested_disposition ? `result: ${c.suggested_disposition}` : "",
       String(c.summary).replace(/\s+/g, " ").slice(0, 280),
       fb?.rating ? `coach ${fb.rating}/5` : "",
@@ -83,9 +146,14 @@ async function build(admin: SupabaseClient, rep: Rep): Promise<{ ok: boolean; er
     ].filter(Boolean).join(" · ");
   });
 
-  const out = await askJson<Record<string, unknown>>(SYSTEM,
+  const worked = ((book ?? []) as { buyer_says: string; reply: string }[])
+    .map((b) => `- When buyers say "${b.buyer_says}": ${b.reply}`);
+  const out = await askJson<Record<string, unknown>>(
+    SYSTEM + (needFocus ? FOCUS_ASK : "") + (checkLast ? LAST_FOCUS_ASK : ""),
     `Telecaller: ${rep.full_name ?? "telecaller"}\n\nHER RECORDED CALLS:\n${callLines.join("\n")}\n\n` +
-    (mine.length ? `HER OWN WHATSAPP MESSAGES:\n${mine.map((m) => `- ${m}`).join("\n")}` : "HER OWN WHATSAPP MESSAGES: none captured."),
+    (mine.length ? `HER OWN WHATSAPP MESSAGES:\n${mine.map((m) => `- ${m}`).join("\n")}` : "HER OWN WHATSAPP MESSAGES: none captured.") +
+    (needFocus && worked.length ? `\n\nWHAT HAS WORKED IN YOUR COMPANY:\n${worked.join("\n")}` : "") +
+    (checkLast ? `\n\nLAST WEEK'S FOCUS: ${old.focus!.habit}` : ""),
     0.3);
   if (!out.data) return { ok: false, error: out.error ?? "The coach did not answer." };
 
@@ -102,6 +170,7 @@ async function build(admin: SupabaseClient, rep: Rep): Promise<{ ok: boolean; er
     strengths: list(out.data.strengths, 3, 120),
     watch_out: list(out.data.watch_out, 2, 140),
     her_phrases: list(out.data.her_phrases, 6, 80).filter((p) => corpus.includes(norm(p))),
+    ...nextFocus(old, needFocus, out.data),
   };
   if (!persona.summary) return { ok: false, error: "The answer was empty." };
 

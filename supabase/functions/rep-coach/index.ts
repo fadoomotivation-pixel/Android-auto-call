@@ -7,7 +7,14 @@
 //     lambi hoti hai) and re-coaching every open would frustrate the rep.
 //   brief: { slot, content } | null — after 10 AM IST: "kal ka din kaisa tha";
 //     after 6 PM IST: "aaj kya acha raha". Cached per rep/date/slot.
+//   tip: string | null — one a day, aimed at what costs HER deals.
+//   focus: { habit, say, isNew } | null — her habit for the week (rep-persona).
+//   lastFocus: { habit, result } | null — on a new focus's first day, how she
+//     did on the last one ("better" | "same" | "not_seen").
+//   learned: { buyer, reply, calls } | null — one line of her company's buyer
+//     book a day: what buyers say, and what moved them forward on our calls.
 // }
+// The coach calls (Android CoachCall.kt) read focus, lastFocus and learned out.
 //
 // Linked, not duplicated: it reads the SAME call_logs transcripts and
 // lead_voice_notes that team-pulse / sales-xray read, and WRITES its coaching
@@ -58,6 +65,45 @@ async function playbookFacts(admin: SupabaseClient, companyId: string, text: str
   }
 }
 
+/**
+ * What the coach knows about THIS telecaller and what her team has learned:
+ * her persona (rep-persona, nightly from her own calls) and the company's
+ * buyer book (win-harvest mode book, nightly from everyone's calls).
+ *
+ * `learned` is one line of the book a day, in turn, and only lines with a reply
+ * that moved buyers forward: the morning call teaches one real lesson from the
+ * team's own calls each day instead of reading the whole book at her.
+ */
+type Persona = {
+  strengths?: string[]; watch_out?: string[]; how_she_sells?: string;
+  focus?: { habit: string; say?: string; set_at: string };
+  focus_history?: { habit: string; result: "better" | "same" | "not_seen" }[];
+};
+
+async function coachMemory(admin: SupabaseClient, uid: string, company: string) {
+  const [{ data: p }, { data: book }] = await Promise.all([
+    admin.from("rep_personas").select("persona").eq("salesperson_id", uid).maybeSingle(),
+    admin.from("buyer_book").select("buyer_says, reply, calls").eq("company_id", company)
+      .not("reply", "is", null).order("calls", { ascending: false }).limit(8),
+  ]);
+  const persona = (p?.persona ?? null) as Persona | null;
+  const lines = (book ?? []) as { buyer_says: string; reply: string; calls: number }[];
+  const day = Math.floor((Date.now() + 5.5 * 3600_000) / 86400_000);
+  const pick = lines.length ? lines[day % lines.length] : null;
+  return { persona, learned: pick ? { buyer: pick.buyer_says, reply: pick.reply, calls: pick.calls } : null };
+}
+
+/** Her in two lines, for a prompt. Empty when the coach does not know her yet. */
+function aboutHer(p: Persona | null): string {
+  if (!p) return "";
+  const bits = [
+    p.focus?.habit ? `Her focus this week: ${p.focus.habit}.` : "",
+    p.watch_out?.length ? `What costs her deals: ${p.watch_out.join("; ")}.` : "",
+    p.strengths?.length ? `She is good at: ${p.strengths.join("; ")}.` : "",
+  ].filter(Boolean);
+  return bits.length ? `\n\nAbout this telecaller (from her own recorded calls):\n${bits.join("\n")}` : "";
+}
+
 // Two-way "ask the coach": the rep asks anything, live. Grounded in the SAME
 // brain (company playbook + global guidebook + harvested wins) and always aimed
 // at the next funnel step.
@@ -69,7 +115,9 @@ const ASK_SYSTEM =
   "or the next step to take — not theory or a lecture. If brain facts are provided, ground the answer in " +
   "them (quote the exact price / offer / rebuttal line) instead of generic advice. Your north star: move the " +
   "lead one step forward — interested → site visit → booking. Finish with the single next action or a " +
-  "ready-to-speak line. NEVER invent facts that aren't in the brain; if unknown, say what to find out.";
+  "ready-to-speak line. NEVER invent facts that aren't in the brain; if unknown, say what to find out. " +
+  "If you are told about this telecaller, fit the answer to her: build on what she is good at, and where her " +
+  "question touches what costs her deals, say so kindly.";
 
 const COACH_SYSTEM =
   "You are a warm, senior real-estate sales coach reviewing ONE call by a telecaller. " +
@@ -199,13 +247,16 @@ Deno.serve(async (req) => {
   if (body.mode === "ask") {
     const question = String(body.question ?? "").trim();
     if (!question) return json({ ok: false, error: "empty question" }, 400);
-    const facts = await playbookFacts(admin, company, question);
+    const [facts, memory] = await Promise.all([
+      playbookFacts(admin, company, question),
+      coachMemory(admin, uid, company).catch(() => ({ persona: null, learned: null })),
+    ]);
     const factsBlock = facts.length
-      ? `\n\nBrain facts (company playbook + guidebook + past wins) — ground your answer in these:\n${facts.map((f) => `- ${f}`).join("\n")}`
+      ? `\n\nBrain facts (company playbook + guidebook + past wins + what buyers say on our calls) — ground your answer in these:\n${facts.map((f) => `- ${f}`).join("\n")}`
       : "";
     const out = await groqJson(
       ASK_SYSTEM,
-      `Telecaller's question:\n${question.slice(0, 800)}${factsBlock}`,
+      `Telecaller's question:\n${question.slice(0, 800)}${factsBlock}${aboutHer(memory.persona)}`,
       0.5,
     );
     const answer = typeof out?.answer === "string" ? out.answer.trim() : null;
@@ -451,6 +502,7 @@ Deno.serve(async (req) => {
   // (HTTP 546). Cached results are always free; anything uncached gets filled in
   // on the next open. Priority: coaching > brief > tip.
   let spent = false;
+  const memory = await coachMemory(admin, uid, company).catch(() => ({ persona: null, learned: null }));
 
   // ---------- 1) Last-call coaching (cached per call) ----------
   let coaching: Record<string, unknown> | null = null;
@@ -576,19 +628,24 @@ Deno.serve(async (req) => {
     } else if (!spent) {
       spent = true;
       // Seed the tip with real brain facts (guidebook + harvested wins +
-      // playbook) so it's specific, not filler — aimed at the funnel goal.
+      // playbook + the buyer book) so it's specific, not filler. When the coach
+      // knows her, the facts are fetched for what costs HER deals, and the tip
+      // is aimed at that.
+      const p = memory.persona;
       const seed = await playbookFacts(
         admin, company,
-        "site visit close booking objection follow-up price offer real estate sales tip",
+        [p?.focus?.habit, ...(p?.watch_out ?? [])].filter(Boolean).join(". ") ||
+          "site visit close booking objection follow-up price offer real estate sales tip",
       );
       const out = await groqJson(
         "You are a senior real-estate sales coach. Give ONE short daily tip to a telecaller in easy Roman " +
         "Simple Indian English, max 30 words, concrete and doable, aimed at moving leads interested → site " +
         'visit → booking. Reply ONLY as JSON {"tip": string}. If brain facts are given, base the tip on them ' +
-        "(quote a real offer/line). Never generic filler, never invent facts.",
-        seed.length
+        "(quote a real offer/line). If you are told about this telecaller, aim the tip at what costs her deals, " +
+        "kindly. Never generic filler, never invent facts.",
+        (seed.length
           ? `Brain facts:\n${seed.map((f) => `- ${f}`).join("\n")}`
-          : "No specific facts — give one solid universal site-visit/closing tip.",
+          : "No specific facts — give one solid universal site-visit/closing tip.") + aboutHer(p),
         0.7,
       );
       const t = typeof out?.tip === "string" && out.tip.trim() ? out.tip.trim() : null;
@@ -601,5 +658,15 @@ Deno.serve(async (req) => {
     }
   }
 
-  return json({ ok: true, coaching, brief, tip });
+  // ---------- 4) What the coach remembers (no model call: read, not written) ----------
+  // Her focus for the week, and — on the first day of a new one — how she did
+  // on the last, so the morning call can say it. A day and a half counts as
+  // "new": the persona is built at night, and she hears it the next morning.
+  const f = memory.persona?.focus;
+  const isNew = !!f?.set_at && Date.now() - Date.parse(f.set_at) < 36 * 3600_000;
+  const last = isNew ? memory.persona?.focus_history?.[0] ?? null : null;
+  const focus = f?.habit ? { habit: f.habit, say: f.say || null, isNew } : null;
+  const lastFocus = last?.habit ? { habit: last.habit, result: last.result } : null;
+
+  return json({ ok: true, coaching, brief, tip, focus, lastFocus, learned: memory.learned });
 });

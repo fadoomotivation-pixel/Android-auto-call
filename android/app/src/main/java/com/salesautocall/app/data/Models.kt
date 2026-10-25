@@ -295,9 +295,26 @@ data class CoachCallFeedback(
     val leadName: String?,
 )
 data class CoachBrief(val slot: String, val content: String)
-/** The floating coach panel: last-call feedback, the day brief, and ONE daily
- *  tip (grounded in the company brain — guidebook + past wins). */
-data class CoachPanel(val coaching: CoachCallFeedback?, val brief: CoachBrief?, val tip: String? = null)
+
+/** Her one habit for the week, from her own calls (rep-persona). */
+data class CoachFocus(val habit: String, val say: String?, val isNew: Boolean)
+
+/** On a new focus's first day: last week's habit, and what her calls showed ("better", "same", "not_seen"). */
+data class CoachLastFocus(val habit: String, val result: String)
+
+/** One line of her company's buyer book: what buyers say, and what moved them forward on the team's calls. */
+data class CoachLearned(val buyer: String, val reply: String, val calls: Int)
+
+/** The floating coach panel: last-call feedback, the day brief, ONE daily tip
+ *  (grounded in the company brain), and what the coach remembers about her. */
+data class CoachPanel(
+    val coaching: CoachCallFeedback?,
+    val brief: CoachBrief?,
+    val tip: String? = null,
+    val focus: CoachFocus? = null,
+    val lastFocus: CoachLastFocus? = null,
+    val learned: CoachLearned? = null,
+)
 
 /** One "Aaj ke 5" pick — the AI's next-best call with a ready-to-speak opener. */
 data class FocusPick(val contactId: String, val reason: String, val opener: String)

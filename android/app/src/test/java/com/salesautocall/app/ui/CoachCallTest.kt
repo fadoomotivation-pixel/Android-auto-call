@@ -88,6 +88,62 @@ class CoachCallTest {
         assertTrue(eveningScript(one).endsWith("1 visit is waiting for an outcome. Shall we do it now? Say yes, or say no."))
     }
 
+    @Test fun theCoachRemembersHer() {
+        val f = full.copy(
+            focus = "Fix the visit day before you end the call",
+            focusSay = "Which day suits you, Saturday or Sunday?",
+            focusNew = true,
+            lastFocus = "Say the exact price early" to "better",
+            learned = "loan is not approved yet" to "Tell them the 60-month plan needs no bank loan",
+        )
+        val lines = morningScript(f).lines()
+        assertEquals("Last week you worked on this: Say the exact price early. Your calls show you got better at it. Well done.", lines[1])
+        assertTrue(lines.contains("Your new focus this week: Fix the visit day before you end the call. Try saying: Which day suits you, Saturday or Sunday?"))
+        assertFalse("her focus is the tip aimed at her; the general one would repeat it", lines.any { it.startsWith("One tip") })
+        assertTrue(lines.contains("When a buyer says \"loan is not approved yet\", here is what worked on your team's calls. Tell them the 60-month plan needs no bank loan."))
+        assertEquals(MORNING_ASK, lines.last())
+    }
+
+    @Test fun lastWeekIsSaidOnceAndOnlyWhenHerCallsCouldTell() {
+        val f = full.copy(focus = "Fix the visit day", lastFocus = "Say the price" to "better")
+        val inWeek = morningScript(f).lines()
+        assertTrue(inWeek.contains("Your focus this week: Fix the visit day."))
+        assertFalse(inWeek.any { it.startsWith("Last week") })
+        assertFalse(morningScript(f.copy(focusNew = true, lastFocus = "Say the price" to "not_seen")).contains("Last week"))
+        assertTrue(morningScript(f.copy(focusNew = true, lastFocus = "Say the price" to "same")).contains("still needs work"))
+    }
+
+    @Test fun theCheckInRemindsHerOfHerFocus() {
+        val lines = eveningScript(full.copy(focus = "Fix the visit day")).lines()
+        assertEquals("Remember your focus: Fix the visit day.", lines[lines.size - 2])
+        assertFalse(eveningScript(full).contains("focus"))
+    }
+
+    @Test fun theRingingScreenSaysWhatTheCallIsAbout() {
+        assertEquals(
+            listOf(
+                "2 site visits today, first at 11 AM",
+                "2 buyers waiting for your reply",
+                "Promised to 21 people",
+                "173 in Call now, target 100 calls",
+                "1 WhatsApp ready to send",
+            ),
+            callAgenda(full, morning = true).map { it.text },
+        )
+        assertEquals(
+            listOf(
+                "68 of 100 calls, 25 talked",
+                "2 visits need an outcome",
+                "Promised to 21 people",
+                "3 site visits tomorrow",
+                "2 buyers waiting for your reply",
+            ),
+            callAgenda(full, morning = false).map { it.text },
+        )
+        assertEquals(listOf("Target today: 100 calls"), callAgenda(empty, morning = true).map { it.text })
+        assertTrue(callAgenda(full.copy(focus = "Fix the visit day."), morning = true).any { it.text == "Your focus: Fix the visit day" })
+    }
+
     @Test fun herAnswerAfterThePlan() {
         for (s in listOf("start", "shuru karo", "chalo", "चलो शुरू करते हैं", "let's go", "next")) assertEquals(s, CallReply.Start, voiceCallReply(s))
         for (s in listOf("kuch nahi", "nahi, thank you", "bas", "thank you coach", "धन्यवाद", "stop")) assertEquals(s, CallReply.End, voiceCallReply(s))

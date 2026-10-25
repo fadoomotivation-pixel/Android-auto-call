@@ -104,7 +104,7 @@ export function KnowledgeBase() {
   const input: React.CSSProperties = { padding: "9px 12px", borderRadius: 8, border: "1px solid var(--border)", background: "var(--tint)", color: "var(--text)", outline: "none" };
 
   return (
-    <div style={card}>
+    <div id="knowledge-base" style={card}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", flexWrap: "wrap", gap: 8 }}>
         <strong style={{ fontSize: "var(--text-callout)", color: "var(--text)" }}>📚 AI Knowledge base</strong>
         <span style={{ fontSize: "var(--text-footnote)", color: "var(--muted)" }}>

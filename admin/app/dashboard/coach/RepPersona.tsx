@@ -11,6 +11,15 @@ type Persona = {
   strengths: string[];
   watch_out: string[];
   her_phrases: string[];
+  /** One habit for the week, with the words to say. Kept 7 days, then checked. */
+  focus?: { habit: string; say: string; set_at: string };
+  focus_history?: { habit: string; result: "better" | "same" | "not_seen"; evidence: string; checked_at: string }[];
+};
+
+const RESULT: Record<string, { text: string; color: string }> = {
+  better: { text: "got better at it", color: "var(--good)" },
+  same: { text: "still the same", color: "var(--warn)" },
+  not_seen: { text: "the calls could not tell", color: "var(--muted)" },
 };
 type Resp = {
   ok: boolean; error?: string; persona: Persona | null;
@@ -77,6 +86,21 @@ export function RepPersona({ salespersonId, name }: { salespersonId: string; nam
           {p.strengths.length > 0 && <p style={{ ...row, color: "var(--good)" }}><strong>Good at:</strong> {p.strengths.join(" · ")}</p>}
           {p.watch_out.length > 0 && <p style={{ ...row, color: "var(--warn)" }}><strong>Watch out:</strong> {p.watch_out.join(" · ")}</p>}
           {p.her_phrases.length > 0 && <p style={row}><strong>Their words:</strong> {p.her_phrases.map((x) => `“${x}”`).join("  ")}</p>}
+          {/* What the coach is working on with them. Their morning call reads it out. */}
+          {p.focus?.habit && (
+            <p style={row}>
+              <strong>Focus this week:</strong> {p.focus.habit}
+              {p.focus.say && <> · say “{p.focus.say}”</>}
+              <span style={small}> · since {ist(p.focus.set_at)}</span>
+            </p>
+          )}
+          {(p.focus_history ?? []).slice(0, 3).map((h) => (
+            <p key={h.checked_at} style={{ ...row, color: "var(--muted)" }}>
+              <strong>Earlier focus:</strong> {h.habit} ·{" "}
+              <span style={{ color: RESULT[h.result]?.color ?? "var(--muted)" }}>{RESULT[h.result]?.text ?? h.result}</span>
+              {h.evidence && <> ({h.evidence})</>}
+            </p>
+          ))}
         </>
       )}
       <button className="link" style={{ marginTop: 6 }} disabled={busy} onClick={() => void load("rebuild")}>

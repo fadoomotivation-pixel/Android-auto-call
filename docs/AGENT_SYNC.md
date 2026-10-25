@@ -6,6 +6,38 @@ entry before you start, and add an entry after every change.**
 
 ---
 
+## 2026-10-25 — Claude Code (the coach learns from the team's calls; the coach call looks like a call)
+- **Founder:** the coach's brain and persona should keep getting stronger on their own, from the telecallers'
+  conversations. And the "coach is calling" screen should look better.
+- **Found:** the coach already learned in three places that did not talk to each other.
+  - win-harvest turned advanced leads into lessons (259 'progress', 18 'win').
+  - rep_personas described each rep, but only the WhatsApp drafter read them; the coach never did.
+  - Calls carry English summaries and an outcome. About 1,000 a month at Fanbe; 62 ended in a site visit.
+- **Brain — the buyer book** (`win-harvest` mode `book`, `_shared/buyerbook.ts`, migration **0238**):
+  - Nightly, per company, from the last 30 days of calls: what buyers keep saying that holds a sale back.
+  - For each worry: what the rep said on the calls where the buyer still moved forward.
+  - The model cites numbered notes. Code counts the citations and drops any reply not from a moved-forward call that
+    raised that worry. Guard test `supabase/tests/buyerbook.test.mts`, in the deploy workflow.
+  - Into `knowledge_chunks` (`source_kind='objection'`), so match_knowledge serves it to every rep in that company.
+    `buyer_book` is the manager's copy. Cron `buyer-book-nightly`, 8:30–9:20 PM IST, 2 companies a run.
+- **Persona — her focus** (`rep-persona`): one habit plus the words to say, kept 7 days.
+  - At renewal, her newest calls are checked against it (`better` / `same` / `not_seen`) into `focus_history`.
+  - The company book feeds the "say" line.
+- **rep-coach** reads both:
+  - The panel adds `focus`, `lastFocus` (on a new focus's first day) and `learned` (one book line a day, in turn).
+  - The daily tip and the `ask` answers are aimed at her `watch_out` and focus.
+- **Android:**
+  - The morning call says how last week's focus went (only when her calls could tell), her focus with the words,
+    and one team lesson. Her focus replaces the general tip. The 4:30 check-in reminds her of her focus.
+  - Ringing screen: full-screen, on the phone's own dark call surface (`AppColors.Call`), with the coach in pulsing
+    rings and "On this call" agenda rows (`callAgenda`).
+  - Controls: Read instead (`CallToggle`) above, Not now (red) and Answer (green, breathing), both `RoundCallButton`.
+  - Read instead shows the lines as icon rows. The talk sheet shows the agenda rows while the plan is spoken.
+- **Admin, AI Coach page:**
+  - "What the coach learned from your calls" (`BuyerBook.tsx`). Super admin gets all companies plus a picker. A worry
+    nobody has cracked links to the knowledge base.
+  - The persona panel shows the focus and earlier focuses with their results.
+
 ## 2026-10-25 — Claude Code (the coach calls twice a day: morning plan + 4:30 check-in)
 - **Founder:** the voice coach should work on every telecaller's app "as a project manager". It should call first
   thing in the morning, the way big companies start the day, and once at 4-5 PM to keep them updated.

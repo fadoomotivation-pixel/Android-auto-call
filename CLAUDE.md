@@ -96,6 +96,17 @@ migrations in `supabase/migrations/`).
   good it gives NO `improve` (empty) — only motivate, never a forced suggestion.
   Keep the brain clean: win-harvest skips leads with nothing learnable; don't
   double-ingest the same guide (idempotent `source_id`).
+  - **The brain and the persona grow on their own, nightly, from the team's calls** (migration 0238).
+    - **Buyer book** (`win-harvest` mode `book` 8:30 PM, pure half in `_shared/buyerbook.ts`, guard test
+      `supabase/tests/buyerbook.test.mts`): what buyers keep saying on a company's last 30 days of calls, and what
+      the rep said on calls where the buyer still moved forward. Counts are the notes the model cites, counted in
+      code; a reply counts only from a moved-forward call that raised that worry, else "nothing has worked yet".
+      Stored in `knowledge_chunks` (`source_kind='objection'`, the ONE brain); `buyer_book` is only the manager's
+      copy (AI Coach page). Rebuilt whole each night; a failed night keeps yesterday's.
+    - **Her focus** (`rep-persona` 9:30 PM): one habit + the words to say, kept 7 days, then checked against her
+      newest calls (`better`/`same`/`not_seen`) into `persona.focus_history`. `rep-coach` returns `focus`,
+      `lastFocus`, and `learned` (one buyer-book line a day). Her tip and answers are aimed at her `watch_out`.
+      The morning call says them; never invent a "you got better" the calls did not show.
 - **Facebook = ONE central business** (gokul, act 1254913623362544) advertising for
   MANY companies. Leads route to the right company by **form**
   (`facebook_lead_routes`, super-admin maps them on the Facebook page UI). Meta's
@@ -117,6 +128,8 @@ migrations in `supabase/migrations/`).
     once a day each and outside the 5-question cap. They ring; nothing speaks until she taps Answer (or Read instead /
     Not now). The script is built in code from `rep_plan()` and her day's numbers. "Start" opens her first lead, a
     question goes to rep-coach `ask`, and the 4:30 check-in then walks her visits waiting on an outcome by voice.
+    It rings full-screen on the phone's own dark call surface (`AppColors.Call`, `RoundCallButton`/`CallToggle`
+    from SoftphoneScreen), with the agenda (`callAgenda`) on screen before she answers.
 - **Talk to the coach** (`ui/VoiceCoach.kt` + `coach-voice` fn) is the visit question OUT LOUD.
   - The phone speaks and listens with its own free engines. `coach-voice` reads what she meant (Hindi/Hinglish/English)
     into the card's outcome code. The read-back line is built by code (`_shared/coachvoice.ts`), never by the model.

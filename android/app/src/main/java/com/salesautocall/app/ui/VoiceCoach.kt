@@ -154,6 +154,8 @@ data class VoiceSession(
     val firstLeadId: String? = null,
     /** Questions answered on this call. Three, and it is time to work. */
     val questions: Int = 0,
+    /** On a call: its rows, on screen while the coach says them. */
+    val agenda: List<CallLine> = emptyList(),
 )
 
 /** A longer list is a list to work through on screen, not out loud. */
@@ -595,9 +597,15 @@ fun VoiceCoachSheet(vm: MainViewModel) {
             )
             Spacer(Modifier.height(Space.l))
 
-            // What the coach said.
+            // What the coach said. On a call, the plan it is reading is shown as
+            // its rows, not as one long paragraph; after her first question,
+            // the answer.
             Box(Modifier.fillMaxWidth().clip(Radii.card).background(AppColors.Surface).padding(Space.m)) {
-                Text(v.line, style = AppType.body, color = AppColors.TextPrimary)
+                if (brief && v.agenda.isNotEmpty() && v.questions == 0) {
+                    CallAgendaRows(v.agenda, text = AppColors.TextPrimary, icon = AppColors.TextSecondary)
+                } else {
+                    Text(v.line, style = AppType.body, color = AppColors.TextPrimary)
+                }
             }
             // What she said, as the phone heard it — so a wrong hearing is seen, not saved.
             val hers = (if (listening) partial else null) ?: v.heard

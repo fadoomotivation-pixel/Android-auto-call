@@ -3810,8 +3810,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             loadDayPlan()
             loadPendingVisits()
         }
-        // The morning call ends on one tip. Fetch it while the call rings.
-        if (ask.kind == "morning_call" && s.coachOn && s.coachPanel == null) {
+        // A call says her focus, last week's result and one lesson from the
+        // team's calls (and, with no focus yet, one tip). Fetch them while it rings.
+        if (ask.kind.endsWith("_call") && s.coachOn && s.coachPanel == null) {
             viewModelScope.launch {
                 val panel = runCatching { Repository.coachPanel() }.getOrNull()
                 if (panel != null) set { it.copy(coachPanel = it.coachPanel ?: panel) }
@@ -4672,8 +4673,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             goal = s.dailyGoal,
             pendingVisits = s.pendingVisits.rows.size,
             tip = s.coachPanel?.tip,
+            // What the coach remembers (rep-coach): her week's focus from her own
+            // calls, how the last one went, and one lesson from the team's calls.
+            focus = s.coachPanel?.focus?.habit,
+            focusSay = s.coachPanel?.focus?.say,
+            focusNew = s.coachPanel?.focus?.isNew == true,
+            lastFocus = s.coachPanel?.lastFocus?.let { it.habit to it.result },
+            learned = s.coachPanel?.learned?.let { it.buyer to it.reply },
         )
     }
+
+    /** The facts for one call. The check-in counts only the visits it can actually walk through. */
+    private fun callFactsFor(morning: Boolean): CallFacts {
+        val pending = if (morning) 0 else visitLeads(_state.value.pendingVisits.rows.map { it.contactId }).size
+        return callFacts().copy(pendingVisits = pending)
+    }
+
+    /** The rows on the ringing screen: what this call is about. */
+    fun coachCallAgenda(): List<CallLine> {
+        val morning = _state.value.assistantAsk?.kind != "evening_call"
+        return callAgenda(callFactsFor(morning), morning)
+    }
+
+    fun coachCallHasFirstLead(): Boolean = callFirstLead(_state.value.assistantAsk?.kind != "evening_call") != null
 
     /** Who "start" opens: the person her plan puts first at this time of day. */
     private fun callFirstLead(morning: Boolean): String? {
@@ -4705,6 +4727,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val facts = callFacts().copy(pendingVisits = visits.size)
         val session = VoiceSession(
             leads = visits, call = ask.kind, phase = VoicePhase.Brief, firstLeadId = callFirstLead(morning),
+            agenda = callAgenda(facts, morning),
         )
         set { it.copy(assistantAsk = null, voice = session) }
         logPrompt(ask, answer = "answered")
@@ -4714,17 +4737,14 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         )
     }
 
-    /** "Read instead": the same words on screen, minus the line meant for speaking. */
-    fun coachCallScript(): String {
-        val ask = _state.value.assistantAsk
-        val morning = ask?.kind != "evening_call"
-        val pending = if (morning) 0 else visitLeads(_state.value.pendingVisits.rows.map { it.contactId }).size
-        val facts = callFacts().copy(pendingVisits = pending)
-        val spoken = if (morning) morningScript(facts) else eveningScript(facts)
-        val lines = spoken.lines().dropLast(1)
-        val waiting = if (pending == 1) "1 visit is waiting for an outcome. Answer it" else "$pending visits are waiting for an outcome. Answer them"
-        return (if (pending > 0) lines + "$waiting on Home, under Waiting on an outcome."
-            else lines).joinToString("\n")
+    /** "Read instead": the same lines on screen, minus the one meant for speaking. */
+    fun coachCallLines(): List<CallLine> {
+        val morning = _state.value.assistantAsk?.kind != "evening_call"
+        val facts = callFactsFor(morning)
+        val lines = (if (morning) morningLines(facts) else eveningLines(facts)).dropLast(1)
+        val pending = facts.pendingVisits
+        val where = if (pending == 1) "1 visit is waiting for an outcome. Answer it" else "$pending visits are waiting for an outcome. Answer them"
+        return if (pending > 0) lines + CallLine(CallTopic.Pending, "$where on Home, under Waiting on an outcome.") else lines
     }
 
     fun coachCallReadDone(openFirst: Boolean) {
