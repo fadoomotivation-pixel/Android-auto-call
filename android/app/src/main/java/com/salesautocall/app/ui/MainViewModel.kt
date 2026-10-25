@@ -258,6 +258,8 @@ data class AppState(
     val recordingWarnings: Map<String, String> = emptyMap(),
     /** Master switch for the assistant's own questions. */
     val assistantOn: Boolean = true,
+    /** The coach's morning call and 4:30 check-in (CoachCall.kt). Inside the assistant: off there is off here. */
+    val coachCalls: Boolean = true,
     /** Settings › Coach (local). Off hides all coach surfaces. */
     val coachOn: Boolean = true,
     /** The one question the assistant is asking right now (null = silent). */
@@ -506,6 +508,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             autoAnswer = AppPrefs.getAutoAnswer(app),
             postCallPopup = AppPrefs.getPostCallPopup(app),
             assistantOn = AppPrefs.getAssistantOn(app),
+            coachCalls = AppPrefs.getCoachCalls(app),
             coachOn = AppPrefs.getCoachOn(app),
         ),
     )
@@ -3724,6 +3727,16 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         set { it.copy(assistantOn = value, assistantAsk = if (value) it.assistantAsk else null) }
     }
 
+    fun setCoachCalls(value: Boolean) {
+        AppPrefs.setCoachCalls(getApplication(), value)
+        set {
+            it.copy(
+                coachCalls = value,
+                assistantAsk = if (!value && it.assistantAsk?.kind?.endsWith("_call") == true) null else it.assistantAsk,
+            )
+        }
+    }
+
     fun setPostCallPopup(value: Boolean) {
         AppPrefs.setPostCallPopup(getApplication(), value)
         set { it.copy(postCallPopup = value) }
@@ -3776,15 +3789,34 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
 
         // After 7pm the calling day is effectively over, so the review comes
         // first — a callback we ask about at 8pm is one the rep can't act on.
+        // The coach's two calls come before the single-lead questions: the
+        // morning call is the plan those questions belong to, and the 4:30
+        // check-in asks the visit question itself, for every visit at once.
         val ask = (if (zone.hour >= AppPrefs.getDayReviewHour(ctx)) dayReviewAsk(asked, now) else null)
+            ?: coachCallAsk(asked, zone)
             ?: (if (overCap) null else visitCheckAsk(asked, now))
             ?: (if (overCap) null else callbackCheckAsk(asked, now))
         if (ask == null) return
 
         AppPrefs.setPromptLastAt(ctx, now)
-        AppPrefs.bumpPromptCount(ctx, today)
+        // Two fixed calls a day are not part of the five-question budget; they
+        // would otherwise spend it before lunch.
+        if (!ask.kind.endsWith("_call")) AppPrefs.bumpPromptCount(ctx, today)
         AppPrefs.markAsked(ctx, today, ask.key)
         set { it.copy(assistantAsk = ask.copy(shownAt = now)) }
+        // A call reads her plan out, and by 4:30 the copy on the phone can be
+        // hours old. Refresh it, and the visits waiting, while the call rings.
+        if (ask.kind.endsWith("_call")) {
+            loadDayPlan()
+            loadPendingVisits()
+        }
+        // The morning call ends on one tip. Fetch it while the call rings.
+        if (ask.kind == "morning_call" && s.coachOn && s.coachPanel == null) {
+            viewModelScope.launch {
+                val panel = runCatching { Repository.coachPanel() }.getOrNull()
+                if (panel != null) set { it.copy(coachPanel = it.coachPanel ?: panel) }
+            }
+        }
 
         // The card opens on the counters the phone already has, and the coached
         // half fills in behind it. Waiting on the network before showing
@@ -3803,6 +3835,29 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             val r = runCatching { Repository.dayReview() }.getOrNull()
             set { it.copy(dayReview = r ?: it.dayReview, dayReviewLoading = false) }
         }
+    }
+
+    /**
+     * The coach's two calls (CoachCall.kt): the morning plan from 9 to noon,
+     * the check-in from 4:30 until the day review. Once a day each, answered
+     * or not. Only once her plan has loaded, because the call reads it out,
+     * and the check-in only on a day she has worked: a check-in about a day
+     * with no calls is a telling-off, not a check-in.
+     */
+    private fun coachCallAsk(asked: Set<String>, zone: java.time.ZonedDateTime): AssistantAsk? {
+        val ctx = getApplication<Application>()
+        val s = _state.value
+        if (!s.coachCalls || s.dayPlan == null) return null
+        val today = java.time.LocalDate.now().toString()
+        val minutes = zone.hour * 60 + zone.minute
+        val kind = when (minutes) {
+            in 9 * 60 until 12 * 60 -> "morning_call"
+            in (16 * 60 + 30) until AppPrefs.getDayReviewHour(ctx) * 60 -> "evening_call"
+            else -> return null
+        }
+        if ("$kind:$today" in asked) return null
+        if (kind == "evening_call" && s.todayCalls < 1) return null
+        return AssistantAsk(kind = kind, key = "$kind:$today", whenLabel = today)
     }
 
     /** The oldest site visit whose day has gone by with nothing to show for it. */
@@ -4375,9 +4430,13 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun startVoiceVisits(contactIds: List<String>) {
         val s = _state.value
         if (s.voice != null || s.assistantAsk != null) return
-        val byId = s.leads.associateBy { it.id }
-        val leads = contactIds.distinct().mapNotNull { id -> byId[id]?.let { voiceLead(it) } }.take(VOICE_MAX_LEADS)
+        val leads = visitLeads(contactIds)
         if (leads.isNotEmpty()) startVoice(leads)
+    }
+
+    private fun visitLeads(contactIds: List<String>): List<VoiceLead> {
+        val byId = _state.value.leads.associateBy { it.id }
+        return contactIds.distinct().mapNotNull { id -> byId[id]?.let { voiceLead(it) } }.take(VOICE_MAX_LEADS)
     }
 
     private fun voiceLead(c: Contact): VoiceLead? {
@@ -4452,6 +4511,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun voiceHeard(text: String) {
         val v = _state.value.voice ?: return
         if (v.step != VoiceStep.Listening) return
+        if (v.phase == VoicePhase.Brief) return voiceCallHeard(v, text.trim())
         val lead = v.leads.getOrNull(v.index) ?: return
         val said = text.trim()
         set { st -> st.copy(voice = v.copy(heard = said)) }
@@ -4582,6 +4642,154 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
         val lead = v.leads.getOrNull(v.index) ?: return
         val ask = if (lead.fromPrompt) lead.ask else lead.ask.copy(shownAt = System.currentTimeMillis())
         set { it.copy(voice = null, assistantAsk = ask) }
+    }
+
+    // ---------- the coach's calls (CoachCall.kt) ----------
+
+    /** What a call says, from her plan and her day. Nothing here is guessed. */
+    private fun callFacts(): CallFacts {
+        val s = _state.value
+        val plan = s.dayPlan
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.now(zone)
+        fun dayOf(ms: Long) = java.time.Instant.ofEpochMilli(ms).atZone(zone).toLocalDate()
+        val visits = plan?.visits.orEmpty()
+            .mapNotNull { v -> parseInstantOrNull(v.at)?.let { v to it } }
+            .sortedBy { it.second }
+        return CallFacts(
+            firstName = prettyName(s.profile?.fullName?.trim()?.substringBefore(' '))?.takeIf { n -> n.any { it.isLetter() } },
+            visitsToday = visits.filter { dayOf(it.second) == today }.map { (v, ms) -> spokenName(v.name) to spokenTime(ms, zone) },
+            visitsTomorrow = visits.count { dayOf(it.second) == today.plusDays(1) },
+            waiting = plan?.waiting.orEmpty().map { spokenName(it.name) },
+            promises = plan?.promises.orEmpty().map { p ->
+                spokenName(p.name) to p.items.firstNotNullOfOrNull { it.promise?.trim()?.takeIf { t -> t.isNotEmpty() } }
+            },
+            promisePeople = plan?.counts?.promisePeople ?: 0,
+            drafts = plan?.counts?.drafts ?: 0,
+            callNow = plan?.counts?.callNow ?: 0,
+            callsToday = s.todayCalls,
+            connectedToday = s.todayConnected,
+            goal = s.dailyGoal,
+            pendingVisits = s.pendingVisits.rows.size,
+            tip = s.coachPanel?.tip,
+        )
+    }
+
+    /** Who "start" opens: the person her plan puts first at this time of day. */
+    private fun callFirstLead(morning: Boolean): String? {
+        val plan = _state.value.dayPlan ?: return null
+        val now = System.currentTimeMillis()
+        val nextVisit = plan.visits
+            .mapNotNull { v -> parseInstantOrNull(v.at)?.let { v to it } }
+            .filter { it.second >= now }.minByOrNull { it.second }?.first?.contactId
+        val waiting = plan.waiting.firstOrNull()?.contactId
+        val promise = plan.promises.firstOrNull()?.contactId
+        val first = plan.callNow.firstOrNull()?.contactId
+        return if (morning) waiting ?: nextVisit ?: promise ?: first else promise ?: nextVisit ?: waiting ?: first
+    }
+
+    private fun callClosing(v: VoiceSession): String = when {
+        v.call == "morning_call" -> MORNING_ASK
+        v.leads.isNotEmpty() -> eveningVisitsAsk(v.leads.size)
+        else -> EVENING_ASK
+    }
+
+    /** "Answer": the call, out loud. */
+    fun coachCallAnswer() {
+        val s = _state.value
+        val ask = s.assistantAsk ?: return
+        if (!ask.kind.endsWith("_call") || s.voice != null) return
+        val morning = ask.kind == "morning_call"
+        // The check-in asks the visit question itself, for every visit waiting.
+        val visits = if (morning) emptyList() else visitLeads(s.pendingVisits.rows.map { it.contactId })
+        val facts = callFacts().copy(pendingVisits = visits.size)
+        val session = VoiceSession(
+            leads = visits, call = ask.kind, phase = VoicePhase.Brief, firstLeadId = callFirstLead(morning),
+        )
+        set { it.copy(assistantAsk = null, voice = session) }
+        logPrompt(ask, answer = "answered")
+        voiceSay(
+            if (morning) morningScript(facts) else eveningScript(facts),
+            VoiceAfter.Listen, understood = null, confirming = false, asked = callClosing(session),
+        )
+    }
+
+    /** "Read instead": the same words on screen, minus the line meant for speaking. */
+    fun coachCallScript(): String {
+        val ask = _state.value.assistantAsk
+        val morning = ask?.kind != "evening_call"
+        val pending = if (morning) 0 else visitLeads(_state.value.pendingVisits.rows.map { it.contactId }).size
+        val facts = callFacts().copy(pendingVisits = pending)
+        val spoken = if (morning) morningScript(facts) else eveningScript(facts)
+        val lines = spoken.lines().dropLast(1)
+        return (if (pending > 0) lines + "$pending visits are waiting for an outcome. Answer them on Home, under Waiting on an outcome."
+            else lines).joinToString("\n")
+    }
+
+    fun coachCallReadDone(openFirst: Boolean) {
+        val ask = _state.value.assistantAsk ?: return
+        if (!ask.kind.endsWith("_call")) return
+        set { it.copy(assistantAsk = null) }
+        logPrompt(ask, answer = "read")
+        if (openFirst) callFirstLead(ask.kind == "morning_call")?.let { openLeadDetail(it) }
+    }
+
+    private fun voiceCallHeard(v: VoiceSession, said: String) {
+        set { st -> st.copy(voice = v.copy(heard = said)) }
+        val evening = v.call == "evening_call"
+        when (voiceCallReply(said)) {
+            CallReply.Start -> voiceCallStart()
+            CallReply.Yes -> if (evening && v.leads.isNotEmpty()) voiceCallVisits() else voiceCallStart()
+            CallReply.End -> voiceSay(
+                when {
+                    evening && v.leads.isNotEmpty() -> "Okay. Answer the visits before you leave today. Finish strong."
+                    evening -> "Okay. Finish strong today."
+                    else -> "Okay. Have a great day."
+                },
+                VoiceAfter.Done, understood = null, confirming = false,
+            )
+            CallReply.Question -> voiceCallQuestion(said)
+        }
+    }
+
+    /** "Start": the call ends and her first lead opens. */
+    fun voiceCallStart() {
+        val v = _state.value.voice ?: return
+        set { it.copy(voice = null) }
+        v.firstLeadId?.let { openLeadDetail(it) }
+    }
+
+    /** From the check-in into the visits waiting on an outcome, one by one. */
+    fun voiceCallVisits() {
+        val v = _state.value.voice ?: return
+        if (v.leads.isEmpty() || v.phase != VoicePhase.Brief) return
+        set { it.copy(voice = v.copy(phase = VoicePhase.Visits, index = 0, understood = null, confirming = false, heard = null)) }
+        voiceAskLead(opening = "")
+    }
+
+    /**
+     * A question on the call, answered by the same grounded coach as Ask Coach
+     * (rep-coach "ask": her company's playbook and its wins), cut to a few
+     * spoken sentences. Three per call; then it is time to work.
+     */
+    private fun voiceCallQuestion(said: String) {
+        val v = _state.value.voice ?: return
+        val closing = callClosing(v)
+        if (v.questions >= 3) {
+            voiceSay("Let's get to work now. $closing", VoiceAfter.Listen, understood = null, confirming = false, asked = closing)
+            return
+        }
+        set { st -> st.voice?.let { st.copy(voice = it.copy(step = VoiceStep.Thinking)) } ?: st }
+        val turn = v.turn
+        viewModelScope.launch {
+            val answer = runCatching { Repository.coachAskGrounded(said) }.getOrNull()
+                ?.answer?.trim()?.takeIf { it.isNotEmpty() }
+            val cur = _state.value.voice ?: return@launch
+            if (cur.turn != turn || cur.step != VoiceStep.Thinking) return@launch
+            set { st -> st.voice?.let { st.copy(voice = it.copy(questions = it.questions + 1)) } ?: st }
+            val line = answer?.let { forSpeech(it) } ?: "I could not get an answer right now. Ask your manager, or try again later."
+            voiceSay("$line\nAnything else? $closing", VoiceAfter.Listen, understood = null, confirming = false, asked = closing)
+        }
     }
 
     /** Best-effort record of the question and its answer. Never blocks the rep. */

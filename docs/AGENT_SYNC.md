@@ -6,6 +6,32 @@ entry before you start, and add an entry after every change.**
 
 ---
 
+## 2026-10-25 — Claude Code (the coach calls twice a day: morning plan + 4:30 check-in)
+- **Founder:** the voice coach should work on every telecaller's app "as a project manager". It should call first
+  thing in the morning, the way big companies start the day, and once at 4-5 PM to keep them updated.
+- **Built (Android, `ui/CoachCall.kt`):** two prompt kinds of the ONE assistant engine (`tickAssistant` →
+  `coachCallAsk`).
+  - `morning_call` runs 9 AM to noon. `evening_call` runs from 4:30 until the day-review hour, and only on a day with
+    at least one call.
+  - Once a day each, outside the 5-question cap. Only after `rep_plan()` has loaded. It refreshes the plan and the
+    pending visits as it rings.
+- **The call:**
+  - A ringing card ("Your coach is calling"): Answer / Read instead / Not now. Audio never starts without her tap.
+  - Answer opens the voice sheet in a new `VoicePhase.Brief`, with a script built in code from her plan and numbers
+    (`morningScript` / `eveningScript`).
+  - **Morning** reads today's visits, buyers waiting, what she promised, drafts, Call now and her target, and one tip
+    (rep-coach). **Evening** reads calls against target, open promises, visits later today and tomorrow, and buyers
+    waiting.
+  - After the script: "start" opens her first lead (`callFirstLead`). A question goes to rep-coach `ask` (grounded,
+    at most 3, cut for speech by `forSpeech`, Hindi voice when the answer is in Devanagari). "bas" / "kuch nahi" ends
+    the call.
+  - In the evening, "yes" walks the visits waiting on an outcome one by one, through the same voice flow and the
+    same `saveVisitOutcome`.
+- **Logged** in rep_prompts (`answered` / `read` / dismissed), so `v_rep_discipline` shows whether she picks up.
+  Migration **0237** (applied) widens the kind check.
+- **Settings → AI → Coach calls** (default on; the assistant master switch still wins).
+- **Tests:** `CoachCallTest` (scripts, the reply reader, speech cut, times).
+
 ## 2026-10-25 — Claude Code (each telecaller's own daily plan: one switch per person, the admin decides)
 - **Founder:** "Future me kisi ka bhi hoga, admin apne hisab se on krega, is hisab se banao." Any telecaller can get her
   own plan, and the admin switches it on as they see fit.

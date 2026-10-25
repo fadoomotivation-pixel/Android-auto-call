@@ -625,6 +625,26 @@ data class DayPlan(
     val counts: DayPlanCounts = DayPlanCounts(),
     val waiting: List<PlanWaiting> = emptyList(),
     val promises: List<PlanPromise> = emptyList(),
+    /** Site visits from now to the end of tomorrow — what the coach's calls read out. */
+    val visits: List<PlanVisit> = emptyList(),
+    /** Call now, in the app's order. The coach's "start" opens the first. */
+    @SerialName("call_now") val callNow: List<PlanCall> = emptyList(),
+)
+
+@Serializable
+data class PlanVisit(
+    @SerialName("contact_id") val contactId: String,
+    val name: String? = null,
+    val phone: String? = null,
+    val at: String? = null,
+    val project: String? = null,
+)
+
+@Serializable
+data class PlanCall(
+    @SerialName("contact_id") val contactId: String,
+    val name: String? = null,
+    val phone: String? = null,
 )
 
 @Serializable

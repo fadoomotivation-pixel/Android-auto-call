@@ -1314,6 +1314,11 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 "A few questions a day: did the customer come to the site, did you make that callback, how did today go.",
                 app.assistantOn) { vm.setAssistantOn(it) }
             SettingsSep()
+            // Part of the assistant: with the switch above off, these stay quiet too.
+            SwitchRow(Icons.Outlined.PhoneCallback, "Coach calls",
+                "A short call from your coach: your plan in the morning, and a check-in at 4:30. Answer, read it, or say not now.",
+                app.coachCalls) { vm.setCoachCalls(it) }
+            SettingsSep()
             // Coach on/off. Local to this phone. Off hides good morning, coaching
             // time, coach cards and Ask Coach; this switch is how it comes back.
             SwitchRow(Icons.Outlined.AutoAwesome, "Coach",

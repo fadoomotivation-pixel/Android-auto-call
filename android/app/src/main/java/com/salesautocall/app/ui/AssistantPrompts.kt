@@ -290,6 +290,7 @@ fun AssistantPromptSheet(vm: MainViewModel) {
         "visit_check" -> VisitCheckPrompt(vm, ask)
         "callback_check" -> CallbackCheckPrompt(vm, ask)
         "day_review" -> DayReviewPrompt(vm, ask)
+        "morning_call", "evening_call" -> CoachCallPrompt(vm, ask)
     }
 }
 
