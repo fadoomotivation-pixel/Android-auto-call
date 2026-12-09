@@ -196,6 +196,18 @@ object AppType {
         letterSpacing = 0.sp,
     )
 
+    /**
+     * The one number a screen exists to show: Home's Call now. Same 34 as the
+     * dialler's number, bold. One per screen at most, or it stops being big.
+     */
+    val heroNumber = TextStyle(
+        fontFamily = Inter,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.6).sp,
+    )
+
     /** Dialer number display. */
     val dialNumber = TextStyle(
         fontFamily = Inter,

@@ -401,7 +401,7 @@ private fun PhoneRecentRow(
                 }
             }
             IconButton(onClick = onCall) {
-                Icon(Icons.Default.Call, contentDescription = "Call", tint = CJade, modifier = Modifier.size(22.dp))
+                Icon(Icons.Default.Call, contentDescription = "Call", tint = AppColors.CallAction, modifier = Modifier.size(22.dp))
             }
         }
         if (expanded) {
@@ -646,7 +646,7 @@ private fun CallRow(
             // One filled, indigo, unmistakably tappable target — the action a
             // rep opens this screen to take. It used to be a bare grey-on-white
             // icon button the same size and weight as Copy.
-            RoundIconButton(Icons.Default.Call, "Call back") { QuickActions.call(context, c.phone) }
+            RoundIconButton(Icons.Default.Call, "Call back", tint = AppColors.CallAction, background = AppColors.CallActionSoft) { QuickActions.call(context, c.phone) }
         }
 
         if (expanded) {

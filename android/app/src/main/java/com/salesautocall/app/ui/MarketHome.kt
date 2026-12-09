@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -131,53 +132,43 @@ internal fun DayStartCard(
         }
         Spacer(Modifier.height(Space.l))
 
-        // Rings card: calls vs goal, connected vs goal, site visits — then the
-        // ONE primary action.
+        // Call now first, as a big number beside the one button that works
+        // through it; then the three goals as plain bars. The goals were three
+        // concentric rings that took half the card and still needed a legend to
+        // say which ring was which.
         Column(Modifier.fillMaxWidth().clip(Radii.hero).background(AppColors.Surface).padding(Space.l)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                val callsP = if (dailyGoal > 0) callsToday.toFloat() / dailyGoal else 0f
-                val connP = if (connectedGoal > 0) connectedToday.toFloat() / connectedGoal else 0f
-                val visP = if (visitsToday != null && visitsGoal > 0) visitsToday.toFloat() / visitsGoal else 0f
-                DayRings(callsP, connP, visP, Modifier.size(128.dp))
-                Spacer(Modifier.width(Space.xxl))
-                Column(verticalArrangement = Arrangement.spacedBy(Space.s)) {
-                    RingLegend(RingCalls, "Calls today", if (dailyGoal > 0) "$callsToday / $dailyGoal" else "$callsToday")
-                    RingLegend(RingConnected, "Connected", if (connectedGoal > 0) "$connectedToday / $connectedGoal" else "$connectedToday")
-                    RingLegend(RingVisits, "Site visits",
-                        when {
-                            visitsToday == null -> "—"
-                            visitsGoal > 0 -> "$visitsToday / $visitsGoal"
-                            else -> "$visitsToday"
-                        })
+                Column {
+                    Text("Call now", style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1)
+                    Text(followUpNow?.toString() ?: "—", style = AppType.heroNumber, color = AppColors.TextPrimary, maxLines = 1)
+                }
+                Spacer(Modifier.width(Space.l))
+                Column(Modifier.weight(1f)) {
+                    Row(
+                        Modifier.fillMaxWidth().height(48.dp).clip(Radii.control).background(AppColors.CallAction)
+                            .iosPress { onStartCalling() },
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.Center,
+                    ) {
+                        Icon(Icons.Outlined.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
+                        Spacer(Modifier.width(Space.s))
+                        Text(
+                            if (followUpNow != null && followUpNow > 0) "Start calling ($followUpNow)" else "Start calling",
+                            style = AppType.label, color = Color.White, maxLines = 1,
+                        )
+                    }
+                    Spacer(Modifier.height(Space.xs))
+                    // The button opens the Leads tab, which starts on Call now — say
+                    // exactly that (it used to promise "Opens Call now").
+                    Text("Opens Leads on Call now.", style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1)
                 }
             }
-            Spacer(Modifier.height(Space.m))
-            Text(
-                "${followUpNow?.toString() ?: "—"} follow-up · ${converted?.toString() ?: "—"} converted",
-                style = AppType.meta, color = AppColors.TextSecondary,
-            )
             Spacer(Modifier.height(Space.l))
-            Row(
-                Modifier.fillMaxWidth().height(48.dp).clip(Radii.control).background(AppColors.Indigo)
-                    .iosPress { onStartCalling() },
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.Center,
-            ) {
-                Icon(Icons.Outlined.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                Spacer(Modifier.width(Space.s))
-                Text(
-                    if (followUpNow != null && followUpNow > 0) "Start calling ($followUpNow)" else "Start calling",
-                    style = AppType.label, color = Color.White,
-                )
-            }
-            Spacer(Modifier.height(Space.s))
-            // The button opens the Leads tab, which starts on Call now — say
-            // exactly that (it used to promise "Opens Call now").
-            Text(
-                "Opens Leads on Call now.",
-                style = AppType.meta, color = AppColors.TextSecondary,
-                modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.Center,
-            )
+            GoalBar("Calls today", callsToday, dailyGoal)
+            GoalBar("Connected", connectedToday, connectedGoal)
+            GoalBar("Site visits", visitsToday, visitsGoal)
+            Spacer(Modifier.height(Space.xs))
+            Text("${converted?.toString() ?: "—"} converted today", style = AppType.meta, color = AppColors.TextSecondary)
         }
         Spacer(Modifier.height(Space.l))
 
@@ -215,39 +206,28 @@ internal fun DayStartCard(
     }
 }
 
-private val RingCalls = AppColors.Indigo
-private val RingConnected = Color(0xFF3A3A3C)
-private val RingVisits = AppColors.TextSecondary
-
-/** Three concentric progress rings (Fitness-style). Fractions are clamped. */
+/** One goal as a label, "done / goal" and a thin bar. No goal set: the count alone, no bar. */
 @Composable
-internal fun DayRings(calls: Float, connected: Float, visits: Float, modifier: Modifier = Modifier) {
-    androidx.compose.foundation.Canvas(modifier) {
-        val stroke = 10.dp.toPx()
-        val gap = 4.dp.toPx()
-        listOf(calls to RingCalls, connected to RingConnected, visits to RingVisits).forEachIndexed { i, (p, c) ->
-            val inset = stroke / 2 + i * (stroke + gap)
-            val sz = androidx.compose.ui.geometry.Size(size.width - inset * 2, size.height - inset * 2)
-            val tl = androidx.compose.ui.geometry.Offset(inset, inset)
-            drawArc(c.copy(alpha = 0.15f), 0f, 360f, false, tl, sz,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke))
-            val f = if (p.isNaN()) 0f else p.coerceIn(0f, 1f)
-            if (f > 0f) drawArc(c, -90f, 360f * f, false, tl, sz,
-                style = androidx.compose.ui.graphics.drawscope.Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round))
-        }
-    }
-}
-
-@Composable
-private fun RingLegend(color: Color, label: String, value: String) {
-    Column {
+private fun GoalBar(label: String, done: Int?, goal: Int) {
+    Column(Modifier.fillMaxWidth().padding(vertical = Space.xs)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(color))
-            Spacer(Modifier.width(Space.s))
-            Text(label, style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1)
+            Text(label, style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1, modifier = Modifier.weight(1f))
+            Text(
+                when {
+                    done == null -> "—"
+                    goal > 0 -> "$done / $goal"
+                    else -> "$done"
+                },
+                style = AppType.metaStrong, color = AppColors.TextPrimary, maxLines = 1,
+            )
         }
-        Text(value, style = AppType.headline, color = AppColors.TextPrimary, maxLines = 1,
-            modifier = Modifier.padding(start = Space.l))
+        if (goal > 0) {
+            Spacer(Modifier.height(Space.xs))
+            val f = ((done ?: 0).toFloat() / goal).coerceIn(0f, 1f)
+            Box(Modifier.fillMaxWidth().height(6.dp).clip(CircleShape).background(AppColors.Separator)) {
+                if (f > 0f) Box(Modifier.fillMaxWidth(f).fillMaxHeight().clip(CircleShape).background(AppColors.Indigo))
+            }
+        }
     }
 }
 

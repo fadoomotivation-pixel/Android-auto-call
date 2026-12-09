@@ -1153,7 +1153,7 @@ private fun IdentityBlock(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(prettyNum(alt), style = MaterialTheme.typography.bodyMedium, color = SubInk)
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.size(28.dp).clip(CircleShape).background(JadeL).clickable { onCallAlt() },
+                        Box(Modifier.size(28.dp).clip(CircleShape).background(AppColors.CallAction).clickable { onCallAlt() },
                             contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.Call, "Call second number", tint = Color.White, modifier = Modifier.size(14.dp))
                         }
@@ -2369,7 +2369,7 @@ private fun LeadActionBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.weight(1.45f).height(44.dp).clip(RoundedCornerShape(10.dp))
-                        .background(IndigoL).clickable { onCall() },
+                        .background(AppColors.CallAction).clickable { onCall() },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {

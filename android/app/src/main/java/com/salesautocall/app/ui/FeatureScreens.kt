@@ -1432,6 +1432,7 @@ fun CampaignDetailScreen(vm: MainViewModel, onBack: () -> Unit, onStarted: () ->
             },
             enabled = callable > 0,
             modifier = Modifier.fillMaxWidth(),
+            colors = androidx.compose.material3.ButtonDefaults.buttonColors(containerColor = AppColors.CallAction),
         ) { Text(if (callable > 0) "Start calling ($callable)" else "Nothing left to call") }
         Spacer(Modifier.height(14.dp))
 

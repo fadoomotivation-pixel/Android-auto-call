@@ -309,7 +309,9 @@ fun AttendanceScreen(vm: MainViewModel, onBack: () -> Unit) {
                     // screen exists to do, so it gets the solid treatment.
                     Box(
                         Modifier.fillMaxWidth().clip(Radii.control)
-                            .background(if (canPunch) shiftTone.fg else AppColors.SurfaceMuted)
+                            // Blue, the action colour. It wore the shift's green,
+                            // and green now means "this starts a phone call".
+                            .background(if (canPunch) AppColors.Indigo else AppColors.SurfaceMuted)
                             .clickable(enabled = canPunch) {
                                 if (onShift) vm.punchOut() else punchInWithLocation()
                             }.padding(vertical = Space.l),
@@ -346,7 +348,15 @@ fun AttendanceScreen(vm: MainViewModel, onBack: () -> Unit) {
 
         item { Text("History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (app.attendanceHistory.isEmpty()) {
-            item { Text("No attendance yet. Punch in to start.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            // On shift with no past days said "No attendance yet. Punch in to
+            // start." directly under "You're on shift". History is past days.
+            item {
+                Text(
+                    if (a?.punchInAt != null) "No past shifts yet. Today's shift is shown above."
+                    else "No attendance yet. Punch in to start.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             items(app.attendanceHistory, key = { it.id ?: it.workDate ?: "" }) { row -> AttendanceHistoryCard(row) }
         }
@@ -512,9 +522,15 @@ private fun CalendarItem(f: FollowUp, state: String, onCall: () -> Unit, onDone:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The time is the spine of a day view — it reads first, in the
-        // monospaced style so a column of them lines up exactly.
+        // monospaced style so a column of them lines up exactly. "1:08 PM"
+        // did not fit the column and broke wherever it liked; the clock and
+        // AM/PM now sit on two lines on purpose.
+        val time = hhmm(f.dueAt)
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp)) {
-            Text(hhmm(f.dueAt), style = AppType.timer, color = AppColors.TextPrimary)
+            Text(time.substringBefore(' '), style = AppType.timer, color = AppColors.TextPrimary, maxLines = 1)
+            time.substringAfter(' ', "").takeIf { it.isNotEmpty() }?.let {
+                Text(it, style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1)
+            }
         }
         Spacer(Modifier.width(Space.s))
         Column(Modifier.weight(1f)) {
@@ -524,8 +540,8 @@ private fun CalendarItem(f: FollowUp, state: String, onCall: () -> Unit, onDone:
             Chip(state, fg, bg)
         }
         if (state != "Completed") {
-            Icon(Icons.Default.Call, contentDescription = "Call", tint = OkGreen,
-                modifier = Modifier.size(40.dp).clip(CircleShape).background(OkGreen.copy(alpha = 0.12f)).padding(9.dp).clickable { onCall() })
+            Icon(Icons.Default.Call, contentDescription = "Call", tint = AppColors.CallAction,
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(AppColors.CallActionSoft).clickable { onCall() }.padding(9.dp))
             Spacer(Modifier.width(Space.s))
             Icon(Icons.Default.CheckCircle, contentDescription = "Mark as done", tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)).padding(9.dp).clickable { onDone() })
@@ -657,7 +673,7 @@ fun AiAssistantScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.width(Space.m))
                     // The lightning bolt in a tinted square told the rep nothing
                     // the sentence did not. The action gets the emphasis instead.
-                    RoundIconButton(Icons.Default.Call, "Call $title") { vm.dialManual(phone) }
+                    RoundIconButton(Icons.Default.Call, "Call $title", tint = AppColors.CallAction, background = AppColors.CallActionSoft) { vm.dialManual(phone) }
                 }
             }
         }
