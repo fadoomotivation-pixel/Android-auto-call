@@ -63,11 +63,12 @@ migrations in `supabase/migrations/`).
   #DC2626, #16A34A, #15803D) had leaked in, including onto the in-call Answer
   and End buttons — on the one screen a rep looks at with the phone to their
   face, the green and red must be the ones their own dialler uses.
-- **Call is green, everything else is blue** (Dec 2026, decided after the Android redesign review).
-  Every control that starts a phone call uses `AppColors.CallAction` (#248A3D) or, on a row,
-  `CallActionSoft` behind a `CallAction` glyph. This covers the tab-bar dial button, Start calling, Call on a lead,
-  and the phone icon on any row. Blue (`Indigo`) is for everything else. The in-call Answer/End buttons keep
-  `AppColors.Call.*`.
+- **Call buttons outside a call stay blue** (`AppColors.Indigo`). In Dec 2026 they were all turned green after a
+  redesign review, and the founder reverted it: "call button neela hi thik tha". Green and red belong only to the
+  in-call Answer/End buttons (`AppColors.Call.*`). The Home rings card (calls / connected / site visits) stays as
+  well; the founder preferred it to plain progress bars.
+- **Tags are quiet.** A status tag is grey text on the grey fill, and colour goes only on a small dot or on the one
+  word that needs it. Pink, peach and orange tinted pills ("Hot", "Upcoming") read as cartoonish next to iOS.
 - **Assistant questions are neutral and emoji-free.** Every answer is the same white row (`Choice` in
   AssistantPrompts.kt). A tinted "Yes" next to an orange "Not yet" tells the rep which answer the app wants, and
   that skews the data.

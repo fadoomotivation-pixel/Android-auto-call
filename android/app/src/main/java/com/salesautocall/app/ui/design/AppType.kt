@@ -197,15 +197,15 @@ object AppType {
     )
 
     /**
-     * The one number a screen exists to show: Home's Call now. Same 34 as the
-     * dialler's number, bold. One per screen at most, or it stops being big.
+     * Home's greeting and nothing else: the iOS large title (34, bold, tight),
+     * set with ShrinkText so a long name steps down instead of wrapping.
      */
-    val heroNumber = TextStyle(
+    val greeting = TextStyle(
         fontFamily = Inter,
         fontSize = 34.sp,
         lineHeight = 40.sp,
         fontWeight = FontWeight.Bold,
-        letterSpacing = (-0.6).sp,
+        letterSpacing = (-0.9).sp,
     )
 
     /** Dialer number display. */

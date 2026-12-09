@@ -310,10 +310,21 @@ fun IosChip(
     }
 }
 
-/** A small read-only tag: tinted capsule, coloured text. */
+/**
+ * A small read-only tag: tinted capsule, coloured text. With [dot], the colour
+ * goes on a small dot before the word instead (the founder found a red "Hot"
+ * on pink cartoonish; iOS puts the colour on a dot, as in Reminders and Mail).
+ */
 @Composable
-fun IosTag(text: String, fg: Color, bg: Color = fg.copy(alpha = 0.12f)) {
-    Box(Modifier.clip(Radii.tag).background(bg).padding(horizontal = 8.dp, vertical = 2.dp)) {
+fun IosTag(text: String, fg: Color, bg: Color = fg.copy(alpha = 0.12f), dot: Color? = null) {
+    Row(
+        Modifier.clip(Radii.tag).background(bg).padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (dot != null) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+            Spacer(Modifier.width(5.dp))
+        }
         Text(text, style = AppType.tag, color = fg, maxLines = 1)
     }
 }

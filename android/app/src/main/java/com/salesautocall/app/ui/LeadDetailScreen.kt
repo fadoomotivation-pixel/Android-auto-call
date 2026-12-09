@@ -290,23 +290,26 @@ fun LeadDetailScreen(vm: MainViewModel) {
     // "Last talk" for the hero: the latest call that was a real conversation
     // (30s+, the same line the lead cards draw). A failed read says so; it is
     // never shown as "never called".
-    val lastTalk: Pair<String, Boolean> = remember(app.leadDetailCalls, app.leadDetailLoading, app.leadDetailCallsFailed) {
+    // (value, warn, how long). The length goes on the label line, "Last talk
+    // · 1m 0s", so the value is one line: "1m 0s · Today, 11:23 AM" broke over
+    // three lines and left an empty strip under Budget beside it.
+    val lastTalk: Triple<String, Boolean, String?> = remember(app.leadDetailCalls, app.leadDetailLoading, app.leadDetailCallsFailed) {
         val calls = app.leadDetailCalls
         when {
-            app.leadDetailLoading -> "Loading…" to false
-            app.leadDetailCallsFailed -> "Could not load calls" to true
-            calls.isEmpty() -> "Never called" to false
+            app.leadDetailLoading -> Triple("Loading…", false, null)
+            app.leadDetailCallsFailed -> Triple("Could not load calls", true, null)
+            calls.isEmpty() -> Triple("Never called", false, null)
             else -> {
                 val talk = calls.firstOrNull { it.durationSeconds >= 30 }
                 val ms = isoMs(talk?.startedAt)
                 if (talk != null) {
                     val s = talk.durationSeconds
                     val len = if (s >= 60) "${s / 60}m ${s % 60}s" else "${s}s"
-                    (if (ms != null) "$len · ${fmtWhen(ms)}" else len) to false
+                    if (ms != null) Triple(fmtWhen(ms), false, len) else Triple(len, false, null)
                 } else {
                     // The list is capped at 50, so a full list says "last 50".
                     val n = if (calls.size >= 50) "last ${calls.size}" else "${calls.size}"
-                    "No real talk yet · $n calls, all under 30s" to true
+                    Triple("No real talk yet · $n calls, all under 30s", true, null)
                 }
             }
         }
@@ -458,15 +461,15 @@ fun LeadDetailScreen(vm: MainViewModel) {
 
                 // ---- Sales funnel ----
                 item {
-                    SectionCard(header = "Sales funnel") {
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Spacer(Modifier.weight(1f))
-                            Text(if (funnelExpanded) "Hide steps" else "Show steps", color = IndigoL,
-                                style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { funnelExpanded = !funnelExpanded }
-                                    .padding(horizontal = 6.dp, vertical = 4.dp))
-                        }
-                        Spacer(Modifier.height(8.dp))
+                    // "Show steps" sits on the header line, like "More" on the AI
+                    // card below. Inside the card it had a row of its own with
+                    // nothing on the left: an empty strip at the top of the card.
+                    SectionCard(header = "Sales funnel", headerAction = {
+                        Text(if (funnelExpanded) "Hide steps" else "Show steps", color = IndigoL,
+                            style = AppType.metaStrong,
+                            modifier = Modifier.clip(RoundedCornerShape(8.dp)).clickable { funnelExpanded = !funnelExpanded }
+                                .padding(horizontal = 6.dp, vertical = 4.dp))
+                    }) {
                         FunnelNowLine(contact, app.leadStages)
                         Spacer(Modifier.height(14.dp))
                         HorizontalFunnel(contact, app.leadStages) { key ->
@@ -1039,6 +1042,8 @@ fun LeadDetailScreen(vm: MainViewModel) {
 private fun SectionCard(
     header: String? = null,
     footer: String? = null,
+    /** A small action on the header line, iOS-style ("Show steps"). */
+    headerAction: (@Composable () -> Unit)? = null,
     content: @Composable androidx.compose.foundation.layout.ColumnScope.() -> Unit,
 ) {
     // iOS inset-grouped: small grey uppercase header OUTSIDE the white card,
@@ -1046,7 +1051,7 @@ private fun SectionCard(
     Column(Modifier.fillMaxWidth()) {
     if (!header.isNullOrBlank()) {
         com.salesautocall.app.ui.design.AccentHeader(header,
-            Modifier.padding(start = Space.l, end = Space.l, bottom = Space.s))
+            Modifier.padding(start = Space.l, end = Space.l, bottom = Space.s), trailing = headerAction)
     }
     Column(
         // iOS grouped-inset: a white card on the grey canvas, no outline.
@@ -1121,7 +1126,7 @@ private fun IdentityBlock(
     onEdit: () -> Unit,
     onCallAlt: () -> Unit,
     /** "3m 4s · 16 Aug, 8:50 PM", or why there is none. Second = show it as a warning. */
-    lastTalk: Pair<String, Boolean>,
+    lastTalk: Triple<String, Boolean, String?>,
     voiceRecording: Boolean,
     voiceUploading: Boolean,
     onVoiceStart: () -> Unit,
@@ -1153,7 +1158,7 @@ private fun IdentityBlock(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(prettyNum(alt), style = MaterialTheme.typography.bodyMedium, color = SubInk)
                         Spacer(Modifier.width(8.dp))
-                        Box(Modifier.size(28.dp).clip(CircleShape).background(AppColors.CallAction).clickable { onCallAlt() },
+                        Box(Modifier.size(28.dp).clip(CircleShape).background(JadeL).clickable { onCallAlt() },
                             contentAlignment = Alignment.Center) {
                             Icon(Icons.Default.Call, "Call second number", tint = Color.White, modifier = Modifier.size(14.dp))
                         }
@@ -1242,7 +1247,7 @@ private fun IdentityBlock(
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
             HeroFact(
-                label = "LAST TALK",
+                label = lastTalk.third?.let { "LAST TALK · $it" } ?: "LAST TALK",
                 value = lastTalk.first,
                 valueColor = if (lastTalk.second) AmberL else Ink,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
@@ -1303,11 +1308,14 @@ private fun HeroFact(label: String, value: String, valueColor: Color, modifier: 
  */
 @Composable
 private fun LeadChip(label: String, color: Color) {
+    // Every tag is the same quiet white tag; a temperature adds its colour as
+    // a dot, not as red text on pink.
     val neutral = color == SubInk || color == tempRing(null)
     IosTag(
         label,
-        fg = if (neutral) AppColors.TextSecondary else color,
-        bg = if (neutral) AppColors.Surface else color.copy(alpha = 0.12f),
+        fg = if (neutral) AppColors.TextSecondary else AppColors.TextPrimary,
+        bg = AppColors.Surface,
+        dot = if (neutral) null else color,
     )
 }
 
@@ -1360,13 +1368,15 @@ private fun NextStepBanner(color: Color, title: String, detail: String, cta: Str
             }
         }
         Spacer(Modifier.width(Space.m))
-        Box(Modifier.clip(Radii.tag).background(color.copy(alpha = 0.12f)).iosPress { onCta() }.padding(horizontal = Space.l, vertical = Space.s + Space.xxs)) {
-            Text(cta, color = color, style = AppType.label)
+        // The state's colour stays on the dot and the title. The button is the
+        // app's one action blue: a peach "Set Reminder" read as cartoonish.
+        Box(Modifier.clip(Radii.tag).background(AppColors.IndigoSoft).iosPress { onCta() }.padding(horizontal = Space.l, vertical = Space.s + Space.xxs)) {
+            Text(cta, color = AppColors.Indigo, style = AppType.label)
         }
         onDelete?.let {
             Spacer(Modifier.width(Space.s))
-            Box(Modifier.size(30.dp).clip(CircleShape).background(color.copy(alpha = 0.14f)).clickable { it() }, contentAlignment = Alignment.Center) {
-                Icon(Icons.Default.Close, contentDescription = "Remove next step", tint = color, modifier = Modifier.size(15.dp))
+            Box(Modifier.size(30.dp).clip(CircleShape).background(AppColors.SurfaceMuted).clickable { it() }, contentAlignment = Alignment.Center) {
+                Icon(Icons.Default.Close, contentDescription = "Remove next step", tint = AppColors.TextSecondary, modifier = Modifier.size(15.dp))
             }
         }
     }
@@ -2086,11 +2096,18 @@ private fun FlowRowTemps(selected: String, onPick: (String) -> Unit) {
         TEMPS.forEach { (key, label) ->
             val on = selected == key
             val tint = when (key) { "hot" -> RedL; "warm" -> AmberL; else -> ColdL }
-            Box(
-                Modifier.clip(RoundedCornerShape(10.dp)).background(if (on) tint else tint.copy(alpha = 0.10f))
+            // Quiet chips: the colour is a dot, the selected one is the app's
+            // blue. Red, amber and blue filled pills read as cartoonish.
+            Row(
+                Modifier.clip(RoundedCornerShape(10.dp))
+                    .background(if (on) AppColors.IndigoSoft else AppColors.Surface)
+                    .border(1.dp, if (on) AppColors.Indigo else AppColors.Border, RoundedCornerShape(10.dp))
                     .clickable { key?.let(onPick) }.padding(horizontal = 12.dp, vertical = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Text(label, color = if (on) Color.White else tint, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
+                Box(Modifier.size(6.dp).clip(CircleShape).background(tint))
+                Spacer(Modifier.width(6.dp))
+                Text(label, color = if (on) AppColors.Indigo else AppColors.TextPrimary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.SemiBold)
             }
         }
     }
@@ -2369,7 +2386,7 @@ private fun LeadActionBar(
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Row(
                     Modifier.weight(1.45f).height(44.dp).clip(RoundedCornerShape(10.dp))
-                        .background(AppColors.CallAction).clickable { onCall() },
+                        .background(IndigoL).clickable { onCall() },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
                 ) {

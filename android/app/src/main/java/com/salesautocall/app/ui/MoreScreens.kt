@@ -82,6 +82,7 @@ import com.salesautocall.app.ui.design.AppColors
 import com.salesautocall.app.ui.design.AiPanel
 import com.salesautocall.app.ui.design.AppType
 import com.salesautocall.app.ui.design.InlineNotice
+import com.salesautocall.app.ui.design.IosTag
 import com.salesautocall.app.ui.design.Radii
 import com.salesautocall.app.ui.design.RoundIconButton
 import com.salesautocall.app.ui.design.Space
@@ -309,9 +310,7 @@ fun AttendanceScreen(vm: MainViewModel, onBack: () -> Unit) {
                     // screen exists to do, so it gets the solid treatment.
                     Box(
                         Modifier.fillMaxWidth().clip(Radii.control)
-                            // Blue, the action colour. It wore the shift's green,
-                            // and green now means "this starts a phone call".
-                            .background(if (canPunch) AppColors.Indigo else AppColors.SurfaceMuted)
+                            .background(if (canPunch) shiftTone.fg else AppColors.SurfaceMuted)
                             .clickable(enabled = canPunch) {
                                 if (onShift) vm.punchOut() else punchInWithLocation()
                             }.padding(vertical = Space.l),
@@ -480,10 +479,11 @@ fun CalendarScreen(vm: MainViewModel, onBack: () -> Unit) {
         // Stats
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("", total.toString(), "Total", MaterialTheme.colorScheme.primary, Modifier.weight(1f), labelLines = 1)
-                Tile("", completed.toString(), "Done", OkGreen, Modifier.weight(1f), labelLines = 1)
-                Tile("", upcoming.toString(), "Upcoming", WarnAmber, Modifier.weight(1f), labelLines = 1)
-                Tile("", overdue.toString(), "Overdue", BadRed, Modifier.weight(1f), labelLines = 1)
+                // Plain numbers; only Overdue turns red, and only when it is not 0.
+                Tile("", total.toString(), "Total", AppColors.TextPrimary, Modifier.weight(1f), labelLines = 1)
+                Tile("", completed.toString(), "Done", AppColors.TextPrimary, Modifier.weight(1f), labelLines = 1)
+                Tile("", upcoming.toString(), "Upcoming", AppColors.TextPrimary, Modifier.weight(1f), labelLines = 1)
+                Tile("", overdue.toString(), "Overdue", if (overdue > 0) BadRed else AppColors.TextPrimary, Modifier.weight(1f), labelLines = 1)
             }
         }
         item {
@@ -510,11 +510,9 @@ fun CalendarScreen(vm: MainViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun CalendarItem(f: FollowUp, state: String, onCall: () -> Unit, onDone: () -> Unit) {
-    val (fg, bg) = when (state) {
-        "Completed" -> OkGreen to OkGreen.copy(alpha = 0.12f)
-        "Overdue" -> BadRed to BadRed.copy(alpha = 0.12f)
-        else -> WarnAmber to WarnAmber.copy(alpha = 0.12f)
-    }
+    // Quiet tag: grey word, colour only on a dot, and none for Upcoming (the
+    // normal case). An orange "Upcoming" on peach read as cartoonish.
+    val dot = when (state) { "Completed" -> OkGreen; "Overdue" -> BadRed; else -> null }
     Row(
         Modifier.fillMaxWidth().clip(Radii.card).background(AppColors.Surface)
 
@@ -537,11 +535,11 @@ private fun CalendarItem(f: FollowUp, state: String, onCall: () -> Unit, onDone:
             Text(f.name ?: f.phone, style = AppType.rowTitle, color = AppColors.TextPrimary, maxLines = 1)
             f.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1) }
             Spacer(Modifier.height(Space.xs))
-            Chip(state, fg, bg)
+            IosTag(state, fg = AppColors.TextSecondary, bg = AppColors.SurfaceMuted, dot = dot)
         }
         if (state != "Completed") {
-            Icon(Icons.Default.Call, contentDescription = "Call", tint = AppColors.CallAction,
-                modifier = Modifier.size(40.dp).clip(CircleShape).background(AppColors.CallActionSoft).clickable { onCall() }.padding(9.dp))
+            Icon(Icons.Default.Call, contentDescription = "Call", tint = AppColors.Indigo,
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(AppColors.IndigoSoft).clickable { onCall() }.padding(9.dp))
             Spacer(Modifier.width(Space.s))
             Icon(Icons.Default.CheckCircle, contentDescription = "Mark as done", tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)).padding(9.dp).clickable { onDone() })
@@ -673,7 +671,7 @@ fun AiAssistantScreen(vm: MainViewModel, onBack: () -> Unit) {
                     Spacer(Modifier.width(Space.m))
                     // The lightning bolt in a tinted square told the rep nothing
                     // the sentence did not. The action gets the emphasis instead.
-                    RoundIconButton(Icons.Default.Call, "Call $title", tint = AppColors.CallAction, background = AppColors.CallActionSoft) { vm.dialManual(phone) }
+                    RoundIconButton(Icons.Default.Call, "Call $title") { vm.dialManual(phone) }
                 }
             }
         }

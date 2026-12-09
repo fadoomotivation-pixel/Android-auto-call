@@ -1222,13 +1222,13 @@ private fun CoachSheet(
                                 lead?.phone?.let { ph ->
                                     Surface(
                                         shape = CircleShape,
-                                        color = AppColors.CallAction,
+                                        color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.size(40.dp).clip(CircleShape).clickable { onCall(ph) },
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
                                                 Icons.Default.Call, contentDescription = "Call",
-                                                tint = Color.White,
+                                                tint = MaterialTheme.colorScheme.onPrimary,
                                                 modifier = Modifier.size(19.dp),
                                             )
                                         }
@@ -1395,8 +1395,8 @@ internal fun FloatingCallBar(
     // washing out in sunlight, which is where a telecaller actually works.
     val unsel = AppColors.TextSecondary
     // Apple tab bar: flat, translucent white, a hairline on top. The Dial
-    // stays in the middle as a plain green circle in the row (call is green,
-    // AppColors.CallAction) — same action, no raised "cut-out" ring.
+    // stays in the middle as a plain blue circle in the row — same action,
+    // no raised "cut-out" ring.
     Column(Modifier.fillMaxWidth().background(pill.copy(alpha = 0.96f))) {
         Box(Modifier.fillMaxWidth().height(0.5.dp).background(hair))
         Row(
@@ -1417,8 +1417,8 @@ internal fun FloatingCallBar(
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
                     Box(
                         Modifier.size(44.dp).clip(CircleShape)
-                            .background(if (onDialer) AppColors.CallAction else AppColors.CallAction.copy(alpha = 0.92f))
-                            .then(if (onDialer) Modifier.border(2.dp, AppColors.CallAction.copy(alpha = 0.35f), CircleShape) else Modifier)
+                            .background(if (onDialer) jade else jade.copy(alpha = 0.92f))
+                            .then(if (onDialer) Modifier.border(2.dp, jade.copy(alpha = 0.35f), CircleShape) else Modifier)
                             .clickable { onDial() },
                         contentAlignment = Alignment.Center,
                     ) { Icon(Icons.Default.Call, contentDescription = "Dial", tint = Color.White, modifier = Modifier.size(22.dp)) }

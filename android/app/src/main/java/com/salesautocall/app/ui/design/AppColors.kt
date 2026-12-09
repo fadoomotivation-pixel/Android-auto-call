@@ -65,17 +65,6 @@ object AppColors {
     val CallAccept = Color(0xFF34C759)
     val Recording = Color(0xFFFF3B30)
 
-    // CALL IS GREEN, EVERYTHING ELSE IS BLUE.
-    // Any control whose job is to start a phone call (the dial button in the
-    // tab bar, Start calling, Call on a lead, the phone icon on a row) is
-    // green, as it is in every dialler and in WhatsApp. Blue stays the one
-    // colour for everything else, so a rep can find the call button on any
-    // screen without reading. This is systemGreen's Increase Contrast variant:
-    // plain #34C759 holds white text at 2.2:1, this one at 4.6:1. The in-call
-    // Answer button keeps Call.Accept.
-    val CallAction = Color(0xFF248A3D)
-    val CallActionSoft = Color(0xFFE7F8EE)
-
     /**
      * THE ONE DARK SURFACE, AND WHY IT IS ALLOWED TO BE DARK.
      *

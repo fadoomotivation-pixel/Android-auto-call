@@ -1784,7 +1784,7 @@ private fun PlanBucket(
                     Modifier.size(44.dp).clip(CircleShape).clickable { onCall(r.phone) },
                     contentAlignment = Alignment.Center,
                 ) {
-                    Icon(Icons.Outlined.Call, contentDescription = "Call ${r.name}", tint = AppColors.CallAction, modifier = Modifier.size(22.dp))
+                    Icon(Icons.Outlined.Call, contentDescription = "Call ${r.name}", tint = AppColors.Indigo, modifier = Modifier.size(22.dp))
                 }
             }
             // The answer, right where the question is asked. Two taps' worth of
@@ -2000,7 +2000,7 @@ private fun UpNextCard(
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(Space.s)) {
             Row(
                 Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(10.dp))
-                    .background(AppColors.CallAction)
+                    .background(IosColors.Blue)
                     .iosPress(scaleTo = 0.96f) { onCall() },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
@@ -3767,7 +3767,7 @@ private fun LeadCard(
                 // Calling is the job. The only filled button on the card.
                 Row(
                     Modifier.weight(1.6f).height(44.dp).clip(RoundedCornerShape(10.dp))
-                        .background(AppColors.CallAction)
+                        .background(jade)
                         .clickable { if (cloudOn) onCloudCall() else onCall() },
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.Center,
@@ -5029,7 +5029,7 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
                     if (showCallAll) {
                         Row(
                             Modifier.fillMaxWidth().height(48.dp).clip(Radii.control)
-                                .background(AppColors.CallAction)
+                                .background(AppColors.Indigo)
                                 .clickable { vm.callList(dueContacts, "Due follow-ups") },
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.Center,
@@ -5426,7 +5426,7 @@ private fun FollowUpCard(
             Box(
                 Modifier.size(48.dp).clip(CircleShape).clickable { onCall() },
                 contentAlignment = Alignment.Center,
-            ) { Icon(Icons.Outlined.Call, contentDescription = "Call $who", tint = AppColors.CallAction, modifier = Modifier.size(22.dp)) }
+            ) { Icon(Icons.Outlined.Call, contentDescription = "Call $who", tint = jade, modifier = Modifier.size(22.dp)) }
         }
         if (needsUpdate && onQuickOutcome != null) {
             Column(Modifier.padding(start = 52.dp, end = 16.dp, bottom = 8.dp)) {
@@ -5919,7 +5919,7 @@ private fun NextCallHero(
         if (left > 1) Text(QUEUE_ORDER_TEXT, style = AppType.footnote, color = AppColors.TextSecondary)
         Spacer(Modifier.height(12.dp))
         Row(
-            Modifier.fillMaxWidth().height(48.dp).clip(com.salesautocall.app.ui.design.Radii.control).background(AppColors.CallAction)
+            Modifier.fillMaxWidth().height(48.dp).clip(com.salesautocall.app.ui.design.Radii.control).background(AppColors.Indigo)
                 .iosPress(scaleTo = 0.97f) { onCall() },
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.Center,
         ) {
@@ -5997,8 +5997,8 @@ private fun LeadRow(
                 Modifier.padding(end = 12.dp).size(44.dp).clip(CircleShape).clickable { onCall() },
                 contentAlignment = Alignment.Center,
             ) {
-                Box(Modifier.size(40.dp).clip(CircleShape).background(AppColors.CallActionSoft), contentAlignment = Alignment.Center) {
-                    Icon(Icons.Outlined.Call, contentDescription = "Call", tint = AppColors.CallAction, modifier = Modifier.size(18.dp))
+                Box(Modifier.size(40.dp).clip(CircleShape).background(AppColors.IndigoSoft), contentAlignment = Alignment.Center) {
+                    Icon(Icons.Outlined.Call, contentDescription = "Call", tint = AppColors.Indigo, modifier = Modifier.size(18.dp))
                 }
             }
         }
