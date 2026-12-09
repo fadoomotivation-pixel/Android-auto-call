@@ -139,13 +139,18 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
+      # PUBLISHING IS OFF (9 Dec 2026). The live app is built from GitLab
+      # (fadoomotivation/callproai) and updates from Supabase Storage. Its
+      # Play Protect audit (docs/audit/play-protect/REPORT.md there) holds all
+      # Android publishing until a new signing key is approved, and says this
+      # workflow must not publish debug APKs. Build still runs as a compile check.
       # Each brand publishes to its OWN rolling release, so its app self-updates
       # only from its own line. Only on main. `standard` = Call Pro AI
       # (android-latest, asset app-debug.apk) — unchanged, so existing installs
       # keep updating. Published from THIS job (no artifact handoff) so a full
       # artifact quota can never block a rollout again.
       - name: Prepare release files
-        if: github.ref == 'refs/heads/main'
+        if: false
         run: |
           set -e
           prep() { # flavor src asset tag
@@ -165,7 +170,7 @@ jobs:
           prep manasproperty app-manasproperty-debug.apk app-manasproperty-debug.apk android-manasproperty
 
       - name: Publish Call Pro AI APK + manifest
-        if: github.ref == 'refs/heads/main'
+        if: false
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-latest
@@ -181,7 +186,7 @@ jobs:
             out-standard/version.json
 
       - name: Publish SN Developer APK + manifest
-        if: github.ref == 'refs/heads/main'
+        if: false
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-sndeveloper
@@ -197,7 +202,7 @@ jobs:
             out-sndeveloper/version.json
 
       - name: Publish Manas Property APK + manifest
-        if: github.ref == 'refs/heads/main'
+        if: false
         uses: softprops/action-gh-release@v2
         with:
           tag_name: android-manasproperty
