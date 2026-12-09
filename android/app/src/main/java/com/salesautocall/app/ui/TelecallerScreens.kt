@@ -674,22 +674,6 @@ private fun FilterTab(
     IosChip(label = label, count = countLabel ?: "$count", selected = selected, empty = empty, accent = accent, onClick = onClick)
 }
 
-@Composable
-private fun ActionButton(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, tint: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
-    Row(
-        modifier.clip(RoundedCornerShape(12.dp))
-            .background(tint.copy(alpha = 0.12f))
-            .clickable { onClick() }
-            .padding(vertical = 13.dp),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(19.dp))
-        Spacer(Modifier.width(6.dp))
-        Text(label, style = MaterialTheme.typography.labelLarge, color = tint, fontWeight = FontWeight.SemiBold)
-    }
-}
-
 /** A quiet, neutral icon button — secondary action, no fill colour competing for attention. */
 @Composable
 private fun GhostIconButton(icon: androidx.compose.ui.graphics.vector.ImageVector, contentDescription: String, size: Int = 42, onClick: () -> Unit) {
@@ -5517,10 +5501,13 @@ fun TeamScreen(vm: MainViewModel, onCampaigns: () -> Unit, onCallHistory: () -> 
     ) {
         item { Text("Reports & Team", style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold) }
         item { LeaderboardCard(vm, app, compact = false) }
+        // Two places to go, so two rows with chevrons, like Settings. They were
+        // two tinted buttons side by side whose labels wrapped on small phones.
         item {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                ActionButton(Icons.Default.TrendingUp, "Campaign analytics", MaterialTheme.colorScheme.primary, Modifier.weight(1f), onClick = onCampaigns)
-                ActionButton(Icons.Default.Call, "Call history", MaterialTheme.colorScheme.primary, Modifier.weight(1f), onClick = onCallHistory)
+            IosGroup {
+                IosRow("Campaign analytics", icon = Icons.Default.TrendingUp, chevron = true, onClick = onCampaigns)
+                IosSeparator(startInset = 60.dp)
+                IosRow("Call history", icon = Icons.Default.History, chevron = true, onClick = onCallHistory)
             }
         }
     }

@@ -196,6 +196,18 @@ object AppType {
         letterSpacing = 0.sp,
     )
 
+    /**
+     * Home's greeting and nothing else: the iOS large title (34, bold, tight),
+     * set with ShrinkText so a long name steps down instead of wrapping.
+     */
+    val greeting = TextStyle(
+        fontFamily = Inter,
+        fontSize = 34.sp,
+        lineHeight = 40.sp,
+        fontWeight = FontWeight.Bold,
+        letterSpacing = (-0.9).sp,
+    )
+
     /** Dialer number display. */
     val dialNumber = TextStyle(
         fontFamily = Inter,

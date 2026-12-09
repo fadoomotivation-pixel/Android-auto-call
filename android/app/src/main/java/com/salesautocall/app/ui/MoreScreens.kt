@@ -82,6 +82,7 @@ import com.salesautocall.app.ui.design.AppColors
 import com.salesautocall.app.ui.design.AiPanel
 import com.salesautocall.app.ui.design.AppType
 import com.salesautocall.app.ui.design.InlineNotice
+import com.salesautocall.app.ui.design.IosTag
 import com.salesautocall.app.ui.design.Radii
 import com.salesautocall.app.ui.design.RoundIconButton
 import com.salesautocall.app.ui.design.Space
@@ -346,7 +347,15 @@ fun AttendanceScreen(vm: MainViewModel, onBack: () -> Unit) {
 
         item { Text("History", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold) }
         if (app.attendanceHistory.isEmpty()) {
-            item { Text("No attendance yet. Punch in to start.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            // On shift with no past days said "No attendance yet. Punch in to
+            // start." directly under "You're on shift". History is past days.
+            item {
+                Text(
+                    if (a?.punchInAt != null) "No past shifts yet. Today's shift is shown above."
+                    else "No attendance yet. Punch in to start.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         } else {
             items(app.attendanceHistory, key = { it.id ?: it.workDate ?: "" }) { row -> AttendanceHistoryCard(row) }
         }
@@ -470,10 +479,11 @@ fun CalendarScreen(vm: MainViewModel, onBack: () -> Unit) {
         // Stats
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tile("", total.toString(), "Total", MaterialTheme.colorScheme.primary, Modifier.weight(1f), labelLines = 1)
-                Tile("", completed.toString(), "Done", OkGreen, Modifier.weight(1f), labelLines = 1)
-                Tile("", upcoming.toString(), "Upcoming", WarnAmber, Modifier.weight(1f), labelLines = 1)
-                Tile("", overdue.toString(), "Overdue", BadRed, Modifier.weight(1f), labelLines = 1)
+                // Plain numbers; only Overdue turns red, and only when it is not 0.
+                Tile("", total.toString(), "Total", AppColors.TextPrimary, Modifier.weight(1f), labelLines = 1)
+                Tile("", completed.toString(), "Done", AppColors.TextPrimary, Modifier.weight(1f), labelLines = 1)
+                Tile("", upcoming.toString(), "Upcoming", AppColors.TextPrimary, Modifier.weight(1f), labelLines = 1)
+                Tile("", overdue.toString(), "Overdue", if (overdue > 0) BadRed else AppColors.TextPrimary, Modifier.weight(1f), labelLines = 1)
             }
         }
         item {
@@ -500,11 +510,9 @@ fun CalendarScreen(vm: MainViewModel, onBack: () -> Unit) {
 
 @Composable
 private fun CalendarItem(f: FollowUp, state: String, onCall: () -> Unit, onDone: () -> Unit) {
-    val (fg, bg) = when (state) {
-        "Completed" -> OkGreen to OkGreen.copy(alpha = 0.12f)
-        "Overdue" -> BadRed to BadRed.copy(alpha = 0.12f)
-        else -> WarnAmber to WarnAmber.copy(alpha = 0.12f)
-    }
+    // Quiet tag: grey word, colour only on a dot, and none for Upcoming (the
+    // normal case). An orange "Upcoming" on peach read as cartoonish.
+    val dot = when (state) { "Completed" -> OkGreen; "Overdue" -> BadRed; else -> null }
     Row(
         Modifier.fillMaxWidth().clip(Radii.card).background(AppColors.Surface)
 
@@ -512,20 +520,26 @@ private fun CalendarItem(f: FollowUp, state: String, onCall: () -> Unit, onDone:
         verticalAlignment = Alignment.CenterVertically,
     ) {
         // The time is the spine of a day view — it reads first, in the
-        // monospaced style so a column of them lines up exactly.
+        // monospaced style so a column of them lines up exactly. "1:08 PM"
+        // did not fit the column and broke wherever it liked; the clock and
+        // AM/PM now sit on two lines on purpose.
+        val time = hhmm(f.dueAt)
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.width(60.dp)) {
-            Text(hhmm(f.dueAt), style = AppType.timer, color = AppColors.TextPrimary)
+            Text(time.substringBefore(' '), style = AppType.timer, color = AppColors.TextPrimary, maxLines = 1)
+            time.substringAfter(' ', "").takeIf { it.isNotEmpty() }?.let {
+                Text(it, style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1)
+            }
         }
         Spacer(Modifier.width(Space.s))
         Column(Modifier.weight(1f)) {
             Text(f.name ?: f.phone, style = AppType.rowTitle, color = AppColors.TextPrimary, maxLines = 1)
             f.note?.takeIf { it.isNotBlank() }?.let { Text(it, style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1) }
             Spacer(Modifier.height(Space.xs))
-            Chip(state, fg, bg)
+            IosTag(state, fg = AppColors.TextSecondary, bg = AppColors.SurfaceMuted, dot = dot)
         }
         if (state != "Completed") {
-            Icon(Icons.Default.Call, contentDescription = "Call", tint = OkGreen,
-                modifier = Modifier.size(40.dp).clip(CircleShape).background(OkGreen.copy(alpha = 0.12f)).padding(9.dp).clickable { onCall() })
+            Icon(Icons.Default.Call, contentDescription = "Call", tint = AppColors.Indigo,
+                modifier = Modifier.size(40.dp).clip(CircleShape).background(AppColors.IndigoSoft).clickable { onCall() }.padding(9.dp))
             Spacer(Modifier.width(Space.s))
             Icon(Icons.Default.CheckCircle, contentDescription = "Mark as done", tint = MaterialTheme.colorScheme.primary,
                 modifier = Modifier.size(40.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary.copy(alpha = 0.12f)).padding(9.dp).clickable { onDone() })

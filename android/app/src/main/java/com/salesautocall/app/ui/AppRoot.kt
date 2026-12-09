@@ -46,6 +46,8 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -838,6 +840,15 @@ private fun MainShell(vm: MainViewModel) {
                         onDial = { go(Tab.Dialer.route) },
                         onMore = { scope.launch { drawerState.open() } },
                         moreOpen = drawerState.isOpen,
+                        // Call now only — the same funnel and the same number
+                        // as Home's "Call now", never the row total.
+                        followUpsBadge = remember(
+                            state.leads, state.workByLead, state.leadsFetched, state.leadsFetchFailed, state.workStatesError,
+                        ) {
+                            buildTodayFunnel(
+                                state.leads, state.workByLead, state.leadsFetched, state.leadsFetchFailed, state.workStatesError,
+                            ).callNow
+                        },
                     )
                 }
             },
@@ -1371,6 +1382,8 @@ internal fun FloatingCallBar(
     showDial: Boolean = true,
     /** The drawer is open, so the More slot is the destination you are on. */
     moreOpen: Boolean = false,
+    /** People to call now, shown on Follow Ups. Null or 0 shows nothing. */
+    followUpsBadge: Int? = null,
 ) {
     // Light-only now — the dark arms of these three were dead the moment the
     // dark colour scheme went, and worse than dead: they would have painted a
@@ -1411,7 +1424,7 @@ internal fun FloatingCallBar(
                     ) { Icon(Icons.Default.Call, contentDescription = "Dial", tint = Color.White, modifier = Modifier.size(22.dp)) }
                 }
             }
-            NavSlot("Follow Ups", Icons.Outlined.Schedule, current == "followups", jade, unsel, Modifier.weight(1f)) { onTab("followups") }
+            NavSlot("Follow Ups", Icons.Outlined.Schedule, current == "followups", jade, unsel, Modifier.weight(1f), badge = followUpsBadge) { onTab("followups") }
             // More opens the drawer, so "selected" is the drawer being open —
             // not a hardcoded false, which is what it was.
             NavSlot("More", Icons.Outlined.Menu, moreOpen, jade, unsel, Modifier.weight(1f)) { onMore() }
@@ -1420,7 +1433,7 @@ internal fun FloatingCallBar(
 }
 
 @Composable
-private fun NavSlot(label: String, icon: ImageVector, on: Boolean, jade: Color, unsel: Color, modifier: Modifier, onClick: () -> Unit) {
+private fun NavSlot(label: String, icon: ImageVector, on: Boolean, jade: Color, unsel: Color, modifier: Modifier, badge: Int? = null, onClick: () -> Unit) {
     // A tab bar, not a pill. The selected destination is the action colour on
     // the icon and the label. A filled capsule behind the icon was the bright
     // blue blob this bar used to wear, and it fought the Dial button for the
@@ -1429,7 +1442,19 @@ private fun NavSlot(label: String, icon: ImageVector, on: Boolean, jade: Color, 
         modifier.clip(RoundedCornerShape(12.dp)).clickable { onClick() }.padding(vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, contentDescription = label, tint = if (on) jade else unsel, modifier = Modifier.size(24.dp))
+        Box {
+            Icon(icon, tint = if (on) jade else unsel, modifier = Modifier.size(24.dp),
+                contentDescription = if (badge != null && badge > 0) "$label, $badge to call now" else label)
+            // The iOS tab badge: a red count on the icon's corner.
+            if (badge != null && badge > 0) {
+                Box(
+                    Modifier.align(Alignment.TopEnd).offset(x = 10.dp, y = (-4).dp)
+                        .heightIn(min = 18.dp).widthIn(min = 18.dp)
+                        .clip(CircleShape).background(AppColors.Danger).padding(horizontal = 5.dp),
+                    contentAlignment = Alignment.Center,
+                ) { Text(if (badge > 99) "99+" else badge.toString(), style = AppType.tag, color = Color.White, maxLines = 1) }
+            }
+        }
         Spacer(Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, maxLines = 1,
             color = if (on) jade else unsel, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Medium)

@@ -37,3 +37,6 @@ android/keystore.properties
 
 # Next.js build info
 *.tsbuildinfo
+
+# Kotlin compiler session files
+android/.kotlin/

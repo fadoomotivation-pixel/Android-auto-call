@@ -14,7 +14,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -24,7 +27,12 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.AutoAwesome
+import androidx.compose.material.icons.outlined.EditNote
+import androidx.compose.material.icons.outlined.PhoneMissed
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.DatePicker
@@ -84,16 +92,6 @@ private val Sea = AppColors.Teal
 private val WarmSlate = AppColors.Slate
 private val Token = AppColors.Violet
 
-/**
- * ONE colour for every site-visit outcome button.
- *
- * A green "Booked" beside a red "Didn't work out" tells the rep which answer
- * the app is pleased with, and over a few weeks they drift towards it. That
- * drift lands in the one table the company is about to make pricing and
- * project decisions from, so neutrality here is not styling — it is what makes
- * the data worth reading.
- */
-private val VisitNeutral = AppColors.Slate
 
 /**
  * A short wiggle, then a long pause. Repeat.
@@ -154,43 +152,55 @@ private fun pulseAlpha(): Float {
 //  Shared pieces
 // ════════════════════════════════════════════════════════════
 
-/** A full-width answer. Same height and weight as every other option, always. */
+/**
+ * A full-width answer. Same height, weight and colour as every other option,
+ * always: a white row with one hairline, black text. Each answer used to wear
+ * its own tint and emoji (a blue "Yes", an orange "Not yet"), which told the
+ * rep which answer the app preferred. On the visit question that drift lands
+ * in the one table the company makes pricing and project decisions from, so
+ * neutral here is what makes the data worth reading. [accent] is only for a
+ * row that is not an answer at all, such as "Answer by voice".
+ */
 @Composable
 private fun Choice(
     label: String,
-    color: Color,
     modifier: Modifier = Modifier,
     sub: String? = null,
+    accent: Boolean = false,
     onClick: () -> Unit,
 ) {
-    Box(
+    val shape = RoundedCornerShape(12.dp)
+    Column(
         modifier
-            .height(if (sub == null) 52.dp else 60.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(color.copy(alpha = 0.12f))
+            .heightIn(min = if (sub == null) 48.dp else 60.dp)
+            .clip(shape)
+            .background(if (accent) AppColors.IndigoSoft else AppColors.Surface)
+            .then(if (accent) Modifier else Modifier.border(1.dp, AppColors.Border, shape))
             .clickable { onClick() }
-            .padding(horizontal = 12.dp),
-        contentAlignment = Alignment.Center,
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(label, color = color, style = MaterialTheme.typography.labelLarge,
-                fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, maxLines = 2)
-            sub?.let {
-                Text(it, color = color.copy(alpha = 0.75f), style = MaterialTheme.typography.labelSmall,
-                    textAlign = TextAlign.Center, maxLines = 1)
-            }
+        Text(label, style = AppType.label, maxLines = 2,
+            color = if (accent) AppColors.Indigo else AppColors.TextPrimary)
+        sub?.let {
+            Text(it, style = AppType.meta, maxLines = 1,
+                color = if (accent) AppColors.Indigo else AppColors.TextSecondary)
         }
     }
 }
 
-/** The assistant's face on every prompt: same avatar, same voice, same place. */
+/**
+ * The assistant's face on every prompt: same mark, same voice, same place. It
+ * is the coach's sparkle from the top bar, not an emoji that changed with
+ * every question.
+ */
 @Composable
-private fun AssistantHeader(emoji: String, title: String, who: String?) {
+private fun AssistantHeader(title: String, who: String?) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(
-            Modifier.size(38.dp).clip(CircleShape).background(Jade.copy(alpha = 0.14f)),
+            Modifier.size(38.dp).clip(CircleShape).background(AppColors.IndigoSoft),
             contentAlignment = Alignment.Center,
-        ) { Text(emoji, fontSize = 17.sp) }
+        ) { Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AppColors.Indigo, modifier = Modifier.size(20.dp)) }
         Spacer(Modifier.width(11.dp))
         Column {
             Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
@@ -216,10 +226,10 @@ private fun ContextStrip(text: String, color: Color = Brass) {
 
 /** Lays options out two to a row so nothing wraps and nothing looks bigger. */
 @Composable
-private fun ChoiceGrid(options: List<Triple<String, Color, () -> Unit>>) {
+private fun ChoiceGrid(options: List<Pair<String, () -> Unit>>) {
     options.chunked(2).forEach { pair ->
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            pair.forEach { (label, color, onTap) -> Choice(label, color, Modifier.weight(1f), onClick = onTap) }
+        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            pair.forEach { (label, onTap) -> Choice(label, Modifier.weight(1f).fillMaxHeight(), onClick = onTap) }
             if (pair.size == 1) Spacer(Modifier.weight(1f))
         }
         Spacer(Modifier.height(8.dp))
@@ -240,19 +250,19 @@ private fun DayChips(headline: String, onPick: (Long) -> Unit, onBack: () -> Uni
         Spacer(Modifier.height(10.dp))
         ChoiceGrid(
             listOf(
-                Triple("Tomorrow\n11 AM", Jade, { onPick(at(1, 11)) }),
-                Triple("Day after\n11 AM", Jade, { onPick(at(2, 11)) }),
-                Triple("This weekend\nSat 11 AM", Plum, {
+                Pair("Tomorrow\n11 AM", { onPick(at(1, 11)) }),
+                Pair("Day after\n11 AM", { onPick(at(2, 11)) }),
+                Pair("This weekend\nSat 11 AM", {
                     val toSat = ((java.time.DayOfWeek.SATURDAY.value - now.dayOfWeek.value + 7) % 7).toLong()
                     onPick(at(if (toSat == 0L) 7 else toSat, 11))
                 }),
-                Triple("Next week\nMon 11 AM", Sea, {
+                Pair("Next week\nMon 11 AM", {
                     val toMon = ((java.time.DayOfWeek.MONDAY.value - now.dayOfWeek.value + 7) % 7).toLong()
                     onPick(at(if (toMon == 0L) 7 else toMon, 11))
                 }),
             ),
         )
-        Choice("📅  Pick another date", WarmSlate, Modifier.fillMaxWidth()) { showPicker = true }
+        Choice("Pick another date", Modifier.fillMaxWidth()) { showPicker = true }
         Spacer(Modifier.height(4.dp))
         TextButton(onClick = onBack) { Text("Back") }
     }
@@ -332,7 +342,6 @@ private fun VisitCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
         onDismissRequest = { vm.assistantDismiss() },
         title = {
             AssistantHeader(
-                emoji = when (step) { "token" -> "💰"; "why" -> "🤔"; "when" -> "📅"; else -> "🏠" },
                 title = when (step) {
                     "came", "absent" -> "What happened?"
                     "token" -> "How much token?"
@@ -362,22 +371,22 @@ private fun VisitCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
-                        Choice("Yes, they came", VisitNeutral, Modifier.fillMaxWidth()) { step = "came" }
+                        Choice("Yes, they came", Modifier.fillMaxWidth()) { step = "came" }
                         Spacer(Modifier.height(8.dp))
-                        Choice("No, they didn't", VisitNeutral, Modifier.fillMaxWidth()) { step = "absent" }
+                        Choice("No, they didn't", Modifier.fillMaxWidth()) { step = "absent" }
                         Spacer(Modifier.height(8.dp))
                         // A real answer, not a dismissal. The rep often does not
                         // know the same evening, and forcing a guess is how the
                         // table fills up with confident nonsense. Logged, so the
                         // lead surfaces to the manager if it stays unanswered.
-                        Choice("Not yet — I'll find out", VisitNeutral, Modifier.fillMaxWidth()) {
+                        Choice("Not yet — I'll find out", Modifier.fillMaxWidth()) {
                             vm.assistantVisitUnknown()
                         }
                         Spacer(Modifier.height(8.dp))
                         // Not an answer, so not in the answers' colour: the
                         // same question, asked out loud (VoiceCoach.kt). It
                         // saves through the same lines these buttons use.
-                        Choice("Answer by voice", Jade, Modifier.fillMaxWidth(), sub = "Speak in Hindi or English") {
+                        Choice("Answer by voice", Modifier.fillMaxWidth(), sub = "Speak in Hindi or English", accent = true) {
                             vm.voiceFromAsk()
                         }
                     }
@@ -391,10 +400,10 @@ private fun VisitCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                         Spacer(Modifier.height(12.dp))
                         ChoiceGrid(
                             listOf(
-                                Triple("Booked", VisitNeutral, { step = "token" }),
-                                Triple("Still thinking", VisitNeutral, { whenFor = "thinking"; step = "when" }),
-                                Triple("Needs follow-up", VisitNeutral, { whenFor = "follow_up"; step = "when" }),
-                                Triple("Didn't work out", VisitNeutral, { step = "why" }),
+                                Pair("Booked", { step = "token" }),
+                                Pair("Still thinking", { whenFor = "thinking"; step = "when" }),
+                                Pair("Needs follow-up", { whenFor = "follow_up"; step = "when" }),
+                                Pair("Didn't work out", { step = "why" }),
                             ),
                         )
                         TextButton(onClick = { step = "ask" }) { Text("Back") }
@@ -409,10 +418,10 @@ private fun VisitCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                         Spacer(Modifier.height(12.dp))
                         ChoiceGrid(
                             listOf(
-                                Triple("No show", VisitNeutral, { vm.assistantVisitOutcome("no_show") }),
-                                Triple("They cancelled", VisitNeutral, { vm.assistantVisitOutcome("cancelled") }),
-                                Triple("Moved to a new date", VisitNeutral, { whenFor = "rescheduled"; step = "when" }),
-                                Triple("Couldn't reach them", VisitNeutral, { vm.assistantVisitOutcome("not_reachable") }),
+                                Pair("No show", { vm.assistantVisitOutcome("no_show") }),
+                                Pair("They cancelled", { vm.assistantVisitOutcome("cancelled") }),
+                                Pair("Moved to a new date", { whenFor = "rescheduled"; step = "when" }),
+                                Pair("Couldn't reach them", { vm.assistantVisitOutcome("not_reachable") }),
                             ),
                         )
                         TextButton(onClick = { step = "ask" }) { Text("Back") }
@@ -434,10 +443,10 @@ private fun VisitCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                         Spacer(Modifier.height(12.dp))
                         ChoiceGrid(
                             listOf(
-                                Triple("₹50,000", VisitNeutral, { vm.assistantVisitOutcome("booked", tokenAmount = 50_000.0) }),
-                                Triple("₹1 lakh", VisitNeutral, { vm.assistantVisitOutcome("booked", tokenAmount = 100_000.0) }),
-                                Triple("₹2 lakh", VisitNeutral, { vm.assistantVisitOutcome("booked", tokenAmount = 200_000.0) }),
-                                Triple("₹5 lakh", VisitNeutral, { vm.assistantVisitOutcome("booked", tokenAmount = 500_000.0) }),
+                                Pair("₹50,000", { vm.assistantVisitOutcome("booked", tokenAmount = 50_000.0) }),
+                                Pair("₹1 lakh", { vm.assistantVisitOutcome("booked", tokenAmount = 100_000.0) }),
+                                Pair("₹2 lakh", { vm.assistantVisitOutcome("booked", tokenAmount = 200_000.0) }),
+                                Pair("₹5 lakh", { vm.assistantVisitOutcome("booked", tokenAmount = 500_000.0) }),
                             ),
                         )
                         Spacer(Modifier.height(10.dp))
@@ -471,12 +480,12 @@ private fun VisitCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                         Spacer(Modifier.height(12.dp))
                         ChoiceGrid(
                             listOf(
-                                Triple("Price", VisitNeutral, { vm.assistantVisitOutcome("price") }),
-                                Triple("Location", VisitNeutral, { vm.assistantVisitOutcome("location") }),
-                                Triple("Family discussion", VisitNeutral, { vm.assistantVisitOutcome("family") }),
-                                Triple("Finance / loan", VisitNeutral, { vm.assistantVisitOutcome("finance") }),
-                                Triple("Went to a competitor", VisitNeutral, { vm.assistantVisitOutcome("competitor") }),
-                                Triple("Trust", VisitNeutral, { vm.assistantVisitOutcome("trust") }),
+                                Pair("Price", { vm.assistantVisitOutcome("price") }),
+                                Pair("Location", { vm.assistantVisitOutcome("location") }),
+                                Pair("Family discussion", { vm.assistantVisitOutcome("family") }),
+                                Pair("Finance / loan", { vm.assistantVisitOutcome("finance") }),
+                                Pair("Went to a competitor", { vm.assistantVisitOutcome("competitor") }),
+                                Pair("Trust", { vm.assistantVisitOutcome("trust") }),
                             ),
                         )
                         Spacer(Modifier.height(10.dp))
@@ -552,7 +561,6 @@ private fun CallbackCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
         onDismissRequest = { vm.assistantDismiss() },
         title = {
             AssistantHeader(
-                emoji = if (step == "ask") "⏰" else "🗓️",
                 title = if (step == "ask") "Callback is late" else "No problem — when?",
                 who = who,
             )
@@ -563,16 +571,16 @@ private fun CallbackCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                     ContextStrip("$who's callback was due ${ask.whenLabel}.", Terracotta)
                     ask.why?.takeIf { it.isNotBlank() }?.let {
                         Spacer(Modifier.height(8.dp))
-                        ContextStrip("📝 $it", Sea)
+                        ContextStrip("Your note: $it", WarmSlate)
                     }
                     Spacer(Modifier.height(14.dp))
                     Text("Have you called them?",
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
-                    Choice("✅  Yes, I called", Jade, Modifier.fillMaxWidth(),
+                    Choice("Yes, I called", Modifier.fillMaxWidth(),
                         sub = "Say what happened") { vm.assistantCallbackCalled() }
                     Spacer(Modifier.height(8.dp))
-                    Choice("⏳  Not yet", Brass, Modifier.fillMaxWidth(),
+                    Choice("Not yet", Modifier.fillMaxWidth(),
                         sub = "Pick a new time") { step = "why" }
                 } else {
                     Text("What's the plan for $who?",
@@ -581,16 +589,16 @@ private fun CallbackCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(12.dp))
-                    Choice("⏳  I'm busy right now", Brass, Modifier.fillMaxWidth(),
+                    Choice("I'm busy right now", Modifier.fillMaxWidth(),
                         sub = "Remind me in 30 minutes") { vm.assistantCallbackNotYet("busy") }
                     Spacer(Modifier.height(8.dp))
-                    Choice("🌆  I'll call this evening", Sea, Modifier.fillMaxWidth(),
+                    Choice("I'll call this evening", Modifier.fillMaxWidth(),
                         sub = "Moves to 6 PM") { vm.assistantCallbackNotYet("evening") }
                     Spacer(Modifier.height(8.dp))
-                    Choice("📵  Number isn't reachable", Plum, Modifier.fillMaxWidth(),
+                    Choice("Number isn't reachable", Modifier.fillMaxWidth(),
                         sub = "Try again in 2 hours") { vm.assistantCallbackNotYet("not_reachable") }
                     Spacer(Modifier.height(8.dp))
-                    Choice("🕘  Wrong time to call them", WarmSlate, Modifier.fillMaxWidth(),
+                    Choice("Wrong time to call them", Modifier.fillMaxWidth(),
                         sub = "Moves to tomorrow 11 AM") { vm.assistantCallbackNotYet("wrong_time") }
                     Spacer(Modifier.height(4.dp))
                     TextButton(onClick = { step = "ask" }) { Text("Back") }
@@ -621,7 +629,7 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
     val review = app.dayReview
     AlertDialog(
         onDismissRequest = { vm.assistantDismiss() },
-        title = { AssistantHeader("🌙", "That's your day", "Quick look before you close") },
+        title = { AssistantHeader("That's your day", "Quick look before you close") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 // The score sits above the counters because it is the one line a
@@ -630,14 +638,20 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
                 // conversations, visits fixed, bookings — so the sub-line says
                 // what it is made of and they can check it.
                 review?.score?.let { s -> DayScore(s, review.conversations, review.visitsFixed, review.bookings) }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DayStat("📞", ask.calls.toString(), "Calls", Jade, Modifier.weight(1f))
-                    DayStat("🗣️", ask.connected.toString(), "Talked", Sea, Modifier.weight(1f))
-                }
-                Spacer(Modifier.height(8.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    DayStat("⭐", ask.interested.toString(), "Interested", Brass, Modifier.weight(1f))
-                    DayStat("🏠", ask.visitsBooked.toString(), "Visits ahead", Plum, Modifier.weight(1f))
+                // One strip of four plain numbers. They were four tinted tiles,
+                // each its own colour and emoji, which made a count of calls
+                // look as loud as the one red line below that needs a tap.
+                Row(
+                    Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp))
+                        .border(1.dp, AppColors.Border, RoundedCornerShape(12.dp)),
+                ) {
+                    listOf(
+                        ask.calls to "Calls", ask.connected to "Talked",
+                        ask.interested to "Interested", ask.visitsBooked to "Visits ahead",
+                    ).forEachIndexed { i, (n, label) ->
+                        if (i > 0) Box(Modifier.width(1.dp).fillMaxHeight().background(AppColors.Separator))
+                        DayStat(n.toString(), label, Modifier.weight(1f))
+                    }
                 }
 
                 // Praise first, and only for things that actually happened —
@@ -645,11 +659,11 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
                 // summaries, never on the counters printed right above it.
                 review?.wins?.takeIf { it.isNotEmpty() }?.let { wins ->
                     Spacer(Modifier.height(14.dp))
-                    Text("🏆 What you did well",
+                    Text("What you did well",
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     wins.forEach { w ->
-                        Text("✅  $w", style = MaterialTheme.typography.bodySmall,
+                        Text("• $w", style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
@@ -661,7 +675,7 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
                 // how a coaching card stops being read.
                 review?.improve?.let { imp ->
                     Spacer(Modifier.height(14.dp))
-                    Text("⚠️ One thing to fix",
+                    Text("One thing to fix",
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     Text(imp.pattern, style = MaterialTheme.typography.bodySmall,
@@ -690,18 +704,18 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
                 // and the line the coach already wrote on that call.
                 if (review?.bestCall != null || review?.worstCall != null) {
                     Spacer(Modifier.height(14.dp))
-                    Text("🎧 Today's calls",
+                    Text("Today's calls",
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
-                    review.bestCall?.let { CallOfDay("🏆", "Best call", it.lead, it.rating, it.why, Jade) }
-                    review.worstCall?.let { CallOfDay("📉", "Weakest call", it.lead, it.rating, it.why, Brass) }
+                    review.bestCall?.let { CallOfDay("Best call", it.lead, it.rating, it.why, Jade) }
+                    review.worstCall?.let { CallOfDay("Weakest call", it.lead, it.rating, it.why, Brass) }
                 }
 
                 // Two names, not a list. This is the last thing a rep reads
                 // before they close the app, and it has to survive the night.
                 review?.priorities?.takeIf { it.isNotEmpty() }?.let { picks ->
                     Spacer(Modifier.height(14.dp))
-                    Text("🎯 First tomorrow",
+                    Text("First tomorrow",
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(4.dp))
                     picks.take(2).forEach { p ->
@@ -740,11 +754,11 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
                 Spacer(Modifier.height(10.dp))
                 ChoiceGrid(
                     listOf(
-                        Triple("👍  Nothing —\ngood day", Jade, { vm.assistantDayReviewAnswer("good_day") }),
-                        Triple("📵  Numbers not\nreachable", Sea, { vm.assistantDayReviewAnswer("not_reachable") }),
-                        Triple("🧊  Leads weren't\nserious", Brass, { vm.assistantDayReviewAnswer("leads_not_serious") }),
-                        Triple("🗂️  Too many\nfollow-ups", Plum, { vm.assistantDayReviewAnswer("too_many_followups") }),
-                        Triple("🙏  Personal\nreason", WarmSlate, { vm.assistantDayReviewAnswer("personal") }),
+                        Pair("Nothing —\ngood day", { vm.assistantDayReviewAnswer("good_day") }),
+                        Pair("Numbers not\nreachable", { vm.assistantDayReviewAnswer("not_reachable") }),
+                        Pair("Leads weren't\nserious", { vm.assistantDayReviewAnswer("leads_not_serious") }),
+                        Pair("Too many\nfollow-ups", { vm.assistantDayReviewAnswer("too_many_followups") }),
+                        Pair("Personal\nreason", { vm.assistantDayReviewAnswer("personal") }),
                     ),
                 )
             }
@@ -757,10 +771,8 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
 /** One end of the day's call range. "Weakest call", never "worst" — the label a
  *  rep reads about their own work should describe the call, not sentence them. */
 @Composable
-private fun CallOfDay(emoji: String, label: String, lead: String?, rating: Int, why: String?, tone: Color) {
+private fun CallOfDay(label: String, lead: String?, rating: Int, why: String?, tone: Color) {
     Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
-        Text(emoji, fontSize = 15.sp)
-        Spacer(Modifier.width(8.dp))
         Column {
             Text("$label · ${lead ?: "lead"} · ${"★".repeat(rating.coerceIn(0, 5))}",
                 style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold, color = tone)
@@ -811,15 +823,13 @@ private fun DayScore(score: Double, conversations: Int, visitsFixed: Int, bookin
 }
 
 @Composable
-private fun DayStat(emoji: String, value: String, label: String, color: Color, modifier: Modifier = Modifier) {
+private fun DayStat(value: String, label: String, modifier: Modifier = Modifier) {
     Column(
-        modifier.clip(RoundedCornerShape(14.dp)).background(color.copy(alpha = 0.10f))
-            .padding(vertical = 11.dp),
+        modifier.padding(horizontal = 4.dp, vertical = 10.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Text(emoji, fontSize = 15.sp)
-        Text(value, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold, color = color)
-        Text(label, style = MaterialTheme.typography.labelSmall, color = color.copy(alpha = 0.8f))
+        Text(value, style = AppType.metric, color = AppColors.TextPrimary, maxLines = 1)
+        Text(label, style = AppType.meta, color = AppColors.TextSecondary, textAlign = TextAlign.Center, maxLines = 2)
     }
 }
 
@@ -854,7 +864,12 @@ fun PendingUpdateBar(vm: MainViewModel) {
                 Box(
                     Modifier.size(34.dp).clip(CircleShape).background(Brass.copy(alpha = glow)),
                     contentAlignment = Alignment.Center,
-                ) { Text(if (pending.connected) "📝" else "📵", fontSize = 15.sp) }
+                ) {
+                    Icon(
+                        if (pending.connected) Icons.Outlined.EditNote else Icons.Outlined.PhoneMissed,
+                        contentDescription = null, tint = Brass, modifier = Modifier.size(18.dp),
+                    )
+                }
                 Spacer(Modifier.width(11.dp))
                 Column(
                     Modifier.weight(1f).clickable { vm.openPendingUpdate(pending) },

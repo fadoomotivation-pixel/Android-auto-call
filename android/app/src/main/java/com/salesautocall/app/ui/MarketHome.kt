@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.salesautocall.app.data.Attendance
 import com.salesautocall.app.ui.design.AppColors
 import com.salesautocall.app.ui.design.AppType
@@ -51,6 +52,7 @@ import com.salesautocall.app.ui.design.GhostButton
 import com.salesautocall.app.ui.design.IosSeparator
 import com.salesautocall.app.ui.design.PrimaryButton
 import com.salesautocall.app.ui.design.Radii
+import com.salesautocall.app.ui.design.ShrinkText
 import com.salesautocall.app.ui.design.Space
 import com.salesautocall.app.ui.design.iosPress
 
@@ -109,24 +111,36 @@ internal fun DayStartCard(
     val hour = java.time.LocalTime.now().hour
     val st = shiftState(attendance)
     val today = java.time.LocalDate.now()
-        .format(java.time.format.DateTimeFormatter.ofPattern("EEE, d MMM", java.util.Locale.ENGLISH))
+        .format(java.time.format.DateTimeFormatter.ofPattern("EEEE, d MMMM", java.util.Locale.ENGLISH))
+        .uppercase(java.util.Locale.ENGLISH)
     Column(Modifier.fillMaxWidth()) {
-        // Large-title greeting (Home C). Company logo, when set, sits on the right.
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        // The iOS "Today" header: the date in small grey capitals, the greeting
+        // as a real large title, the company under it, and a round mark on the
+        // right (the company logo, or her initial). It was three lines of the
+        // same small grey and a 22 title, which read as a form, not a greeting.
+        Row(verticalAlignment = Alignment.Bottom) {
             Column(Modifier.weight(1f)) {
-                Text(today, style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1)
-                Text("${greetingFor(hour)}, $firstName", style = AppType.title, color = AppColors.TextPrimary, maxLines = 1)
+                Text(today, style = AppType.sectionLabel, color = AppColors.TextSecondary, maxLines = 1)
+                Spacer(Modifier.height(2.dp))
+                ShrinkText("${greetingFor(hour)}, $firstName", style = AppType.greeting, color = AppColors.TextPrimary, minSize = 22.sp)
                 if (!company.isNullOrBlank()) {
-                    Text(company, style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1)
+                    Text(company, style = AppType.body, color = AppColors.TextSecondary, maxLines = 1)
                 }
             }
+            Spacer(Modifier.width(Space.m))
             if (!logoUrl.isNullOrBlank()) {
-                Spacer(Modifier.width(Space.m))
                 coil.compose.AsyncImage(
                     model = logoUrl, contentDescription = "$company logo",
                     contentScale = androidx.compose.ui.layout.ContentScale.Crop,
-                    modifier = Modifier.size(40.dp).clip(CircleShape).background(AppColors.Surface),
+                    modifier = Modifier.padding(bottom = 4.dp).size(40.dp).clip(CircleShape).background(AppColors.Surface),
                 )
+            } else {
+                Box(
+                    Modifier.padding(bottom = 4.dp).size(40.dp).clip(CircleShape).background(AppColors.IndigoSoft),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Text(firstName.take(1).uppercase(), style = AppType.headline, color = AppColors.Indigo)
+                }
             }
         }
         Spacer(Modifier.height(Space.l))
