@@ -4,9 +4,13 @@
 //   npm i playwright && npx playwright install chromium
 //   node web-tour-capture.js
 //
-// A browser window opens on callproai.in/login. Sign in there by hand as the super admin.
-// The script waits up to 5 minutes for the dashboard, then captures everything into
-// ./callpro-web-tour/. Zip that folder and send it to Claude. Nothing is uploaded from here.
+// The script opens ITS OWN browser window (title bar says "Chrome for Testing") on
+// callproai.in/login, with a yellow bar on top. Sign in IN THAT WINDOW as the super admin
+// (email + password is fine). Signing in in your normal Chrome does nothing for the script.
+// It starts signed out every run, so an old telecaller session cannot be picked up. If a
+// telecaller or company-admin account signs in, it says so on the bar and signs it out.
+// It waits up to 15 minutes, then captures everything into ./callpro-web-tour/.
+// Zip that folder and send it to Claude. Nothing is uploaded from here.
 //
 // Company admin screens use the DEMO company ("Sunrise Infra (Demo data)"), so they show
 // only sample data. Super admin pages show real tenants: their tables and lists are
@@ -65,6 +69,60 @@ async function shoot(page, url, file, mask) {
   console.log('ok', file);
 }
 
+// A bar on top of the page in the script's own window, so it is never mistaken for
+// your normal Chrome. It is drawn only while waiting for sign-in, never on a screenshot.
+const BAR = (msg, bad) => {
+  let b = document.getElementById('tour-bar');
+  if (!b) {
+    b = document.createElement('div');
+    b.id = 'tour-bar';
+    b.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:2147483647;padding:14px;'
+      + 'font:600 18px system-ui;text-align:center;';
+    document.body.appendChild(b);
+  }
+  b.style.background = bad ? '#ffd6d6' : '#fff3b0';
+  b.style.color = '#111';
+  b.textContent = msg;
+};
+
+async function signOut(ctx, page, msg) {
+  console.log(msg);
+  await ctx.clearCookies();
+  await page.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} }).catch(() => {});
+  await page.goto(BASE + '/login').catch(() => {});
+  await page.evaluate(BAR, msg, true).catch(() => {});
+}
+
+// Waits up to 15 minutes for a super admin sign-in in this window. A telecaller lands on
+// /app; a company admin cannot open /dashboard/platform. Both are signed out again.
+async function waitForSuperAdmin(ctx, page) {
+  await ctx.clearCookies();
+  await page.goto(BASE + '/login').catch(() => {});
+  await page.evaluate(() => { try { localStorage.clear(); sessionStorage.clear(); } catch {} }).catch(() => {});
+  await page.reload().catch(() => {});
+  await page.bringToFront();
+  const ask = 'Sign in HERE, in this window, as the super admin. The script is waiting.';
+  console.log('A "Chrome for Testing" window is open on callproai.in/login.');
+  console.log('Sign in THERE as the super admin (email + password is fine). Waiting up to 15 minutes ...');
+  const end = Date.now() + 15 * 60 * 1000;
+  while (Date.now() < end) {
+    await page.waitForTimeout(3000);
+    const url = page.url();
+    if (/\/app(\/|$|\?)/.test(new URL(url).pathname + '/')) {
+      await signOut(ctx, page, 'That was a telecaller account. Signed it out. Sign in as the SUPER ADMIN.');
+      continue;
+    }
+    if (/\/dashboard/.test(url)) {
+      await page.goto(BASE + '/dashboard/platform', { waitUntil: 'networkidle', timeout: 90000 }).catch(() => {});
+      if (/\/dashboard\/platform/.test(page.url())) return true;
+      await signOut(ctx, page, 'That account is not the super admin. Signed it out. Sign in as the SUPER ADMIN.');
+      continue;
+    }
+    await page.evaluate(BAR, ask, false).catch(() => {});
+  }
+  return false;
+}
+
 (async () => {
   fs.mkdirSync(OUT, { recursive: true });
   const ctx = await chromium.launchPersistentContext('.callpro-tour-profile', {
@@ -72,9 +130,12 @@ async function shoot(page, url, file, mask) {
     args: ['--disable-blink-features=AutomationControlled'],
   });
   const page = ctx.pages()[0] || await ctx.newPage();
-  await page.goto(BASE + '/login');
-  console.log('Sign in in the browser window. Waiting up to 5 minutes for /dashboard ...');
-  await page.waitForURL(/\/dashboard/, { timeout: 300000 });
+  if (!(await waitForSuperAdmin(ctx, page))) {
+    console.log('No super admin sign-in within 15 minutes. Nothing captured. Run it again.');
+    await ctx.close();
+    process.exit(1);
+  }
+  console.log('Super admin signed in. Capturing now; do not touch the window.');
 
   for (const [f, p] of SUPER) await shoot(page, p, `super-${f}-desktop`, true);
   for (const [f, p] of COMPANY) await shoot(page, p + DEMO, `company-${f}-desktop`, false);
