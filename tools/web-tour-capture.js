@@ -1,28 +1,40 @@
-// Screenshots of every callproai.in admin screen, for a redesign brief.
+// Screenshots of every callproai.in admin screen and the owner sign-up steps, for a redesign brief.
 // Read-only: it only opens pages, never clicks a button or submits a form.
 //
-//   npm i playwright && npx playwright install chromium
-//   node web-tour-capture.js
+// SERVER MODE (no one has to sign in). Run it ON the Call Pro AI server, where the service key is:
 //
-// The script opens ITS OWN browser window (title bar says "Chrome for Testing") on
-// callproai.in/login, with a yellow bar on top. Sign in IN THAT WINDOW as the super admin
-// (email + password is fine). Signing in in your normal Chrome does nothing for the script.
-// It starts signed out every run, so an old telecaller session cannot be picked up. If a
-// telecaller or company-admin account signs in, it says so on the bar and signs it out.
-// It waits up to 15 minutes, then captures everything into ./callpro-web-tour/.
+//   SERVICE_ROLE_KEY=... node web-tour-capture.js --server
+//
+// It asks the server's own auth for a one-time super-admin session (no email is sent), puts it in a
+// headless browser, captures everything, and signs that session out at the end. The key and the
+// session are never printed or written to disk.
+//
+// WINDOW MODE (fallback): `node web-tour-capture.js` opens its own "Chrome for Testing" window on
+// callproai.in/login with a yellow bar. Sign in IN THAT WINDOW as the super admin. A telecaller or
+// company-admin sign-in is signed out again. It waits up to 15 minutes.
+//
+// Output: ./callpro-web-tour/*.png plus manifest.json (file -> the page it really showed).
 // Zip that folder and send it to Claude. Nothing is uploaded from here.
 //
-// Company admin screens use the DEMO company ("Sunrise Infra (Demo data)"), so they show
-// only sample data. Super admin pages show real tenants: their tables and lists are
-// blurred, and emails and phone numbers are replaced, before each screenshot.
-// Claude checks every image again before anything is published.
+// Company admin screens use the DEMO company ("Sunrise Infra (Demo data)"), so they show only sample
+// data. Super admin pages show real tenants: their tables and lists are blurred, and emails and phone
+// numbers are replaced, before each screenshot. Claude checks every image again before anything is
+// published.
 const { chromium } = require('playwright');
 const fs = require('fs');
 
-const BASE = 'https://callproai.in';
+const BASE = process.env.TOUR_BASE || 'https://callproai.in'; // TOUR_BASE only for a local test
 const DEMO = '?company=de000000-0000-4000-8000-000000000001';
 const OUT = 'callpro-web-tour';
+const SERVER = process.argv.includes('--server');
+// The admin site keeps the login cookie name it had before the move (admin/lib/supabase/url.ts).
+const AUTH_COOKIE = 'sb-vxkuvrotingainnyzcyb-auth-token';
 
+const SIGNED_OUT = [['login', '/login'], ['signup', '/signup'], ['telecaller-web-login', '/app']];
+const ONBOARD = [ // the owner's guided steps after Google sign-up (OwnerFrame steps 1-3), then setup help
+  ['1-company', '/signup/company'], ['2-first-lead', '/signup/company/first-lead'],
+  ['3-team', '/signup/company/team'], ['4-setup-help', '/signup/contact'], ['5-app-demo', '/dashboard/app-demo'],
+];
 const COMPANY = [ // [file name, path] — opened in demo-company scope
   ['today', '/dashboard'], ['action-center', '/dashboard/actions'], ['daily-pulse', '/dashboard/pulse'],
   ['leads', '/dashboard/workspace/leads'], ['pipeline', '/dashboard/workspace/leads/pipeline'],
@@ -46,6 +58,8 @@ const SUPER = [ // [file name, path] — real tenants, masked
   ['demo-account', '/dashboard/demo'], ['ui-kit', '/dashboard/platform/ui-kit'],
 ];
 const PHONE = ['today', 'leads', 'calls', 'team', 'ai-coach', 'whatsapp', 'settings', 'action-center'];
+const DESKTOP = { width: 1440, height: 900 };
+const MOBILE = { width: 390, height: 844 };
 
 const MASK = () => {
   const s = document.createElement('style');
@@ -59,18 +73,65 @@ const MASK = () => {
   }
 };
 
+const manifest = {};
 async function shoot(page, url, file, mask) {
   try {
     await page.goto(BASE + url, { waitUntil: 'networkidle', timeout: 90000 });
   } catch { /* slow page: capture what loaded */ }
   await page.waitForTimeout(2000);
-  if (mask) await page.evaluate(MASK);
+  if (mask) await page.evaluate(MASK).catch(() => {});
   await page.screenshot({ path: `${OUT}/${file}.png`, fullPage: true });
-  console.log('ok', file);
+  const landed = new URL(page.url());
+  const moved = landed.pathname !== new URL(BASE + url).pathname;
+  manifest[file] = { asked: url, showed: landed.pathname + landed.search, ...(moved ? { redirected: true } : {}) };
+  console.log(moved ? 'ok (redirected)' : 'ok', file, moved ? `-> ${landed.pathname}` : '');
 }
 
-// A bar on top of the page in the script's own window, so it is never mistaken for
-// your normal Chrome. It is drawn only while waiting for sign-in, never on a screenshot.
+// ---- server mode: a one-time super-admin session from the server's own auth --------------------
+async function serverSession() {
+  const api = (process.env.API_URL || 'https://api.callproai.in').replace(/\/+$/, '');
+  const key = process.env.SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_ROLE_KEY;
+  const email = process.env.TOUR_EMAIL || 'ankitguitarmonk@gmail.com'; // the platform super admin
+  if (!key) throw new Error('SERVICE_ROLE_KEY is not set. Pass it from the server env file (never print it).');
+  const link = await fetch(`${api}/auth/v1/admin/generate_link`, {
+    method: 'POST',
+    headers: { apikey: key, Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ type: 'magiclink', email }),
+  });
+  const lj = await link.json().catch(() => ({}));
+  const hashed = lj.hashed_token || (lj.properties && lj.properties.hashed_token);
+  if (!link.ok || !hashed) throw new Error(`Could not make a sign-in link (HTTP ${link.status}).`);
+  for (const type of ['magiclink', 'email']) {
+    const v = await fetch(`${api}/auth/v1/verify`, {
+      method: 'POST',
+      headers: { apikey: key, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type, token_hash: hashed }),
+    });
+    const s = await v.json().catch(() => ({}));
+    if (v.ok && s.access_token && s.refresh_token) {
+      if (!s.expires_at) s.expires_at = Math.floor(Date.now() / 1000) + (s.expires_in || 3600);
+      return { api, key, session: s };
+    }
+  }
+  throw new Error('The sign-in link did not turn into a session.');
+}
+
+// @supabase/ssr 0.5 cookie: "base64-" + base64url(session JSON), split into .0, .1 … past 3180 chars.
+function authCookies(session) {
+  const value = 'base64-' + Buffer.from(JSON.stringify(session)).toString('base64url');
+  const MAX = 3180;
+  const parts = value.length <= MAX ? [[AUTH_COOKIE, value]]
+    : Array.from({ length: Math.ceil(value.length / MAX) }, (_, i) => [`${AUTH_COOKIE}.${i}`, value.slice(i * MAX, (i + 1) * MAX)]);
+  return parts.map(([name, v]) => ({ name, value: v, url: BASE, sameSite: 'Lax', secure: BASE.startsWith('https:') }));
+}
+
+async function signOutServer(auth) {
+  await fetch(`${auth.api}/auth/v1/logout?scope=local`, {
+    method: 'POST', headers: { apikey: auth.key, Authorization: `Bearer ${auth.session.access_token}` },
+  }).catch(() => {});
+}
+
+// ---- window mode: a person signs in, in the script's own window -------------------------------
 const BAR = (msg, bad) => {
   let b = document.getElementById('tour-bar');
   if (!b) {
@@ -93,8 +154,6 @@ async function signOut(ctx, page, msg) {
   await page.evaluate(BAR, msg, true).catch(() => {});
 }
 
-// Waits up to 15 minutes for a super admin sign-in in this window. A telecaller lands on
-// /app; a company admin cannot open /dashboard/platform. Both are signed out again.
 async function waitForSuperAdmin(ctx, page) {
   await ctx.clearCookies();
   await page.goto(BASE + '/login').catch(() => {});
@@ -103,7 +162,7 @@ async function waitForSuperAdmin(ctx, page) {
   await page.bringToFront();
   const ask = 'Sign in HERE, in this window, as the super admin. The script is waiting.';
   console.log('A "Chrome for Testing" window is open on callproai.in/login.');
-  console.log('Sign in THERE as the super admin (email + password is fine). Waiting up to 15 minutes ...');
+  console.log('Sign in THERE as the super admin. Waiting up to 15 minutes ...');
   const end = Date.now() + 15 * 60 * 1000;
   while (Date.now() < end) {
     await page.waitForTimeout(3000);
@@ -113,8 +172,7 @@ async function waitForSuperAdmin(ctx, page) {
       continue;
     }
     if (/\/dashboard/.test(url)) {
-      await page.goto(BASE + '/dashboard/platform', { waitUntil: 'networkidle', timeout: 90000 }).catch(() => {});
-      if (/\/dashboard\/platform/.test(page.url())) return true;
+      if (await isSuperAdmin(page)) return true;
       await signOut(ctx, page, 'That account is not the super admin. Signed it out. Sign in as the SUPER ADMIN.');
       continue;
     }
@@ -123,10 +181,52 @@ async function waitForSuperAdmin(ctx, page) {
   return false;
 }
 
-(async () => {
-  fs.mkdirSync(OUT, { recursive: true });
+async function isSuperAdmin(page) {
+  await page.goto(BASE + '/dashboard/platform', { waitUntil: 'networkidle', timeout: 90000 }).catch(() => {});
+  return /\/dashboard\/platform/.test(page.url());
+}
+
+// ---- the tour ----------------------------------------------------------------------------------
+async function capture(page) {
+  for (const [f, p] of SUPER) await shoot(page, p, `super-${f}-desktop`, true);
+  for (const [f, p] of ONBOARD) await shoot(page, p, `onboard-${f}-desktop`, false);
+  for (const [f, p] of COMPANY) await shoot(page, p + DEMO, `company-${f}-desktop`, false);
+  await page.setViewportSize(MOBILE);
+  for (const [f, p] of ONBOARD) await shoot(page, p, `onboard-${f}-phone`, false);
+  for (const [f, p] of COMPANY.filter(([f]) => PHONE.includes(f))) await shoot(page, p + DEMO, `company-${f}-phone`, false);
+  await shoot(page, '/dashboard', 'super-all-companies-today-phone', true);
+}
+
+async function captureSignedOut(browser) {
+  for (const [vp, viewport] of [['desktop', DESKTOP], ['phone', MOBILE]]) {
+    const ctx = await browser.newContext({ viewport, locale: 'en-IN', timezoneId: 'Asia/Kolkata' });
+    const page = await ctx.newPage();
+    for (const [f, p] of SIGNED_OUT) await shoot(page, p, `public-${f}-${vp}`, false);
+    await ctx.close();
+  }
+}
+
+async function runServer() {
+  const browser = await chromium.launch({ headless: true });
+  await captureSignedOut(browser);
+  const auth = await serverSession();
+  try {
+    const ctx = await browser.newContext({ viewport: DESKTOP, locale: 'en-IN', timezoneId: 'Asia/Kolkata' });
+    await ctx.addCookies(authCookies(auth.session));
+    const page = await ctx.newPage();
+    if (!(await isSuperAdmin(page))) throw new Error(`The session did not open the super admin pages (landed on ${new URL(page.url()).pathname}).`);
+    console.log('Super admin session works. Capturing now.');
+    await capture(page);
+    await ctx.close();
+  } finally {
+    await signOutServer(auth);
+    await browser.close();
+  }
+}
+
+async function runWindow() {
   const ctx = await chromium.launchPersistentContext('.callpro-tour-profile', {
-    headless: false, viewport: { width: 1440, height: 900 }, locale: 'en-IN', timezoneId: 'Asia/Kolkata',
+    headless: false, viewport: DESKTOP, locale: 'en-IN', timezoneId: 'Asia/Kolkata',
     args: ['--disable-blink-features=AutomationControlled'],
   });
   const page = ctx.pages()[0] || await ctx.newPage();
@@ -136,14 +236,23 @@ async function waitForSuperAdmin(ctx, page) {
     process.exit(1);
   }
   console.log('Super admin signed in. Capturing now; do not touch the window.');
-
-  for (const [f, p] of SUPER) await shoot(page, p, `super-${f}-desktop`, true);
-  for (const [f, p] of COMPANY) await shoot(page, p + DEMO, `company-${f}-desktop`, false);
-
-  await page.setViewportSize({ width: 390, height: 844 });
-  for (const [f, p] of COMPANY.filter(([f]) => PHONE.includes(f))) await shoot(page, p + DEMO, `company-${f}-phone`, false);
-  await shoot(page, '/dashboard', 'super-all-companies-today-phone', true);
-
+  await capture(page);
   await ctx.close();
-  console.log(`Done. Zip the ${OUT} folder and send it to Claude. You can delete .callpro-tour-profile afterwards.`);
+  const browser = await chromium.launch({ headless: true });
+  await captureSignedOut(browser);
+  await browser.close();
+}
+
+(async () => {
+  fs.mkdirSync(OUT, { recursive: true });
+  try {
+    await (SERVER ? runServer() : runWindow());
+  } catch (e) {
+    console.log('Stopped:', e.message);
+    process.exitCode = 1;
+  }
+  fs.writeFileSync(`${OUT}/manifest.json`, JSON.stringify(manifest, null, 2));
+  const n = Object.keys(manifest).length;
+  console.log(`Done: ${n} screenshots in ${OUT}/. Zip that folder and send it to Claude.`
+    + (SERVER ? '' : ' You can delete .callpro-tour-profile afterwards.'));
 })();
