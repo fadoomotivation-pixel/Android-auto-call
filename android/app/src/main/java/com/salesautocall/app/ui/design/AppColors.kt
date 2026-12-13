@@ -32,7 +32,9 @@ object AppColors {
 
     // Graphite type ramp
     val TextPrimary = Color(0xFF1C1C1E)
-    val TextSecondary = Color(0xFF8E8E93)
+    // iOS secondary label at Increase Contrast (#6C6C70): 4.6:1 on the grey
+    // canvas. The standard #8E8E93 measured 2.9:1 and reps read it outdoors.
+    val TextSecondary = Color(0xFF6C6C70)
     val TextTertiary = Color(0xFFAEAEB2)
 
     // The one action colour. Brand indigo. Pressed is the same

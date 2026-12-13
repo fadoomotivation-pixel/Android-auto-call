@@ -461,17 +461,17 @@ private fun LoginScreen(vm: MainViewModel) {
     ) {
         Spacer(Modifier.height(Space.xxl))
         // Brand mark: the app icon shape, the name, one line of purpose.
+        // Flat system-blue disc, no glow ring or shadow — the app icon, plainly.
         Box(
-            Modifier.size(84.dp).align(Alignment.CenterHorizontally)
-                .gradientCard(androidx.compose.foundation.shape.CircleShape, elevation = 16.dp)
-                .border(4.dp, Color.White.copy(alpha = 0.6f), androidx.compose.foundation.shape.CircleShape),
+            Modifier.size(72.dp).align(Alignment.CenterHorizontally)
+                .clip(androidx.compose.foundation.shape.CircleShape).background(AppColors.Indigo),
             contentAlignment = Alignment.Center,
         ) {
             Icon(Icons.Default.Call, contentDescription = null, tint = Color.White, modifier = Modifier.size(38.dp))
         }
         Spacer(Modifier.height(Space.l))
         Text("Call Pro AI",
-            style = AppType.title2.copy(brush = Brand.gradientHorizontal, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold),
+            style = AppType.title2.copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), color = AppColors.TextPrimary,
             modifier = Modifier.align(Alignment.CenterHorizontally))
         Text(
             if (signUp) "Create your account" else "Sign in to start your day",

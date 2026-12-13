@@ -174,8 +174,8 @@ private fun Choice(
         modifier
             .heightIn(min = if (sub == null) 48.dp else 60.dp)
             .clip(shape)
-            .background(if (accent) AppColors.IndigoSoft else AppColors.Surface)
-            .then(if (accent) Modifier else Modifier.border(1.dp, AppColors.Border, shape))
+            // Flat grey faces, no outlines — every answer looks the same.
+            .background(if (accent) AppColors.IndigoSoft else com.salesautocall.app.ui.design.IosColors.Gray6)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
@@ -215,12 +215,17 @@ private fun AssistantHeader(title: String, who: String?) {
 /** The one line of context that makes the question answerable without thinking. */
 @Composable
 private fun ContextStrip(text: String, color: Color = Brass) {
-    Box(
+    // Grey strip, graphite words, the colour only on a dot. A peach or pink
+    // banner made the context look like an alarm.
+    Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-            .background(color.copy(alpha = 0.10f))
+            .background(com.salesautocall.app.ui.design.IosColors.Gray6)
             .padding(horizontal = 12.dp, vertical = 9.dp),
+        verticalAlignment = Alignment.Top,
     ) {
-        Text(text, style = MaterialTheme.typography.bodySmall, color = color, fontWeight = FontWeight.Medium)
+        Box(Modifier.padding(top = 6.dp).size(6.dp).clip(CircleShape).background(color))
+        Spacer(Modifier.width(8.dp))
+        Text(text, style = MaterialTheme.typography.bodySmall, color = AppColors.TextPrimary, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -731,8 +736,7 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
                     // that costs the rep something tomorrow if it's left.
                     Box(
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
-                            .background(Terracotta.copy(alpha = 0.12f))
-                            .border(1.dp, Terracotta.copy(alpha = 0.3f), RoundedCornerShape(12.dp))
+                            .background(com.salesautocall.app.ui.design.IosColors.Gray6)
                             .clickable { vm.assistantFixFirstUnupdated() }
                             .padding(horizontal = 12.dp, vertical = 11.dp),
                     ) {
@@ -741,7 +745,7 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
                                 style = MaterialTheme.typography.labelLarge,
                                 fontWeight = FontWeight.Bold, color = Terracotta)
                             Text("Tomorrow these look like leads nobody touched. Tap to fix the first one.",
-                                style = MaterialTheme.typography.bodySmall, color = Terracotta.copy(alpha = 0.85f))
+                                style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                         }
                     }
                 }

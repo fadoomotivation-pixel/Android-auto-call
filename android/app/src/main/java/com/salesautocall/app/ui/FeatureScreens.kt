@@ -1705,11 +1705,14 @@ private fun CheckRow(title: String, detail: String, ok: Boolean, onFix: () -> Un
         if (ok) {
             StatusTag("OK", StatusTone(AppColors.Positive, AppColors.PositiveSoft))
         } else {
+            // A plain blue action, as Settings draws one; the red detail line
+            // above already says what is wrong. A pink "Fix" pill shouted twice.
             Box(
-                Modifier.clip(Radii.tag).background(AppColors.DangerSoft)
-                    .clickable { onFix() }.padding(horizontal = 12.dp, vertical = 6.dp),
+                Modifier.heightIn(min = 44.dp).clip(Radii.control)
+                    .clickable { onFix() }.padding(horizontal = 12.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Text("Fix", color = AppColors.Danger, style = AppType.tag)
+                Text("Fix", color = AppColors.Indigo, style = AppType.label)
             }
         }
     }
