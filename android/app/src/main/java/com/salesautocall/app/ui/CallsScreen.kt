@@ -479,8 +479,10 @@ private fun SummaryStrip(s: CallSummary) {
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
         SummaryStat("Total", s.total.toString())
-        SummaryStat("Connected", s.connected.toString(), CJade)
-        SummaryStat("No answer", s.noAnswer.toString(), CAmberM)
+        // Graphite numbers, as Health shows a figure. Colour is kept for the
+        // rows' own state dots; a green and an orange number read as a verdict.
+        SummaryStat("Connected", s.connected.toString())
+        SummaryStat("No answer", s.noAnswer.toString())
         SummaryStat("Talk time", formatDurationShort(s.talkSeconds))
     }
 }

@@ -19,6 +19,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -490,7 +491,10 @@ fun CalendarScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         }
         item {
-            OutlinedButton(onClick = { addOpen = true }, modifier = Modifier.fillMaxWidth()) { Text("+ Add Follow-up") }
+            // A plain blue row action, not an outlined capsule.
+            androidx.compose.material3.TextButton(onClick = { addOpen = true }, modifier = Modifier.fillMaxWidth().heightIn(min = 44.dp)) {
+                Text("+ Add Follow-up", style = AppType.label, color = AppColors.Indigo)
+            }
         }
 
         if (scopeItems.isEmpty()) {
@@ -630,21 +634,22 @@ fun AiAssistantScreen(vm: MainViewModel, onBack: () -> Unit) {
         item { Text("INSIGHTS", style = AppType.sectionLabel, color = AppColors.TextTertiary) }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("", hotNew.size.toString(), "Hot leads not contacted", BadRed, Modifier.weight(1f))
-                Tile("", overdueFu.size.toString(), "Follow-ups overdue", WarnAmber, Modifier.weight(1f))
+                // Graphite figures (Health). Red only when there is something to act on.
+                Tile("", hotNew.size.toString(), "Hot leads not contacted", if (hotNew.isNotEmpty()) BadRed else AppColors.TextPrimary, Modifier.weight(1f))
+                Tile("", overdueFu.size.toString(), "Follow-ups overdue", AppColors.TextPrimary, Modifier.weight(1f))
             }
         }
         item {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                Tile("", siteVisits.size.toString(), "At site-visit stage", MaterialTheme.colorScheme.primary, Modifier.weight(1f))
-                Tile("", "${app.todayCalls}/${app.dailyGoal}", "Calls vs goal today", OkGreen, Modifier.weight(1f))
+                Tile("", siteVisits.size.toString(), "At site-visit stage", AppColors.TextPrimary, Modifier.weight(1f))
+                Tile("", "${app.todayCalls}/${app.dailyGoal}", "Calls vs goal today", AppColors.TextPrimary, Modifier.weight(1f))
             }
         }
         top?.let {
             item {
                 InlineNotice(
                     "${it.fullName ?: "Top rep"} is leading today with ${it.leads} leads and ${it.connected} connects.",
-                    StatusTone(AppColors.Indigo, AppColors.IndigoSoft),
+                    StatusTone(AppColors.TextSecondary, AppColors.Surface),
                 )
             }
         }
