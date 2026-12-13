@@ -1755,13 +1755,11 @@ private fun PlanBucket(
                             modifier = Modifier.weight(1f, fill = false))
                         if (r.whenLabel.isNotBlank()) {
                             Spacer(Modifier.width(Space.s))
-                            val tagColor = if (r.overdue) Red else AppColors.TextSecondary
-                            Box(
-                                Modifier.clip(RoundedCornerShape(6.dp)).background(tagColor.copy(alpha = 0.10f))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
-                            ) {
-                                Text(r.whenLabel, style = AppType.tag, color = tagColor, maxLines = 1)
-                            }
+                            // Quiet tag: grey word, red only on the dot when late.
+                            com.salesautocall.app.ui.design.IosTag(
+                                r.whenLabel, fg = AppColors.Slate, bg = com.salesautocall.app.ui.design.IosColors.Gray6,
+                                dot = if (r.overdue) Red else null,
+                            )
                         }
                     }
                     r.detail?.takeIf { it.isNotBlank() }?.let {
@@ -1794,13 +1792,15 @@ private fun PlanBucket(
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Box(
                         Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
-                            .background(AppColors.PositiveSoft)
+                            // Neutral, same as "Didn't come": a tinted Yes tells
+                            // the rep which answer the app wants and skews the data.
+                            .background(AppColors.SurfaceMuted)
                             .clickable { r.onYes.invoke() }
                             .padding(vertical = 10.dp),
                         contentAlignment = Alignment.Center,
                     ) {
                         Text("Yes, they came", style = AppType.label,
-                            color = Green, maxLines = 1)
+                            color = AppColors.TextPrimary, maxLines = 1)
                     }
                     Box(
                         Modifier.weight(1f).heightIn(min = 44.dp).clip(RoundedCornerShape(12.dp))
@@ -2565,7 +2565,9 @@ fun LeadsScreen(vm: MainViewModel, onStartCampaign: () -> Unit, onMenu: () -> Un
                 if (deck.pipelineValue > 0) append(" · ${formatRupees(deck.pipelineValue)}")
             },
             leading = {
-                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = Color.White,
+                // Graphite, like every other bar icon. It was white on the light
+                // canvas, so reps could not see the menu at all.
+                Icon(Icons.Default.Menu, contentDescription = "Menu", tint = AppColors.TextPrimary,
                     modifier = Modifier.size(44.dp).clip(CircleShape).iosPress { onMenu() }.padding(10.dp))
             },
             trailing = {
@@ -4351,9 +4353,9 @@ fun PostCallDispositionSheet(vm: MainViewModel) {
                             // buttons rather than a question you can skip.
                             Box(
                                 Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                                    .background(if (on) AppColors.Indigo else AppColors.Surface)
-                                    .border(1.dp, if (on) AppColors.Indigo else AppColors.Border, RoundedCornerShape(10.dp))
-                                    .clickable { temp = if (on) null else key }.padding(vertical = 9.dp),
+                                    // Same flat grey face as the stage tiles; blue only once picked.
+                                    .background(if (on) AppColors.Indigo else com.salesautocall.app.ui.design.IosColors.Gray6)
+                                    .clickable { temp = if (on) null else key }.heightIn(min = 44.dp).padding(vertical = 9.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Text(label, color = if (on) AppColors.OnIndigo else AppColors.TextPrimary,
@@ -4411,8 +4413,7 @@ fun PostCallDispositionSheet(vm: MainViewModel) {
                         Row(
                             Modifier.fillMaxWidth().heightIn(min = 46.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(AppColors.Surface)
-                                .border(1.dp, AppColors.Border, RoundedCornerShape(12.dp))
+                                .background(com.salesautocall.app.ui.design.IosColors.Gray6)
                                 .clickable { vm.startVoiceNote() }
                                 .padding(horizontal = 12.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
@@ -4508,9 +4509,8 @@ fun PostCallDispositionSheet(vm: MainViewModel) {
  * semantic colour at 12% — eight of those side by side is a bag of sweets, and
  * the founder's word for it was "second-year student".
  *
- * The one exception is destructive answers: Do not call and Wrong number keep a
- * tinted face, because they are the answers that cannot be taken back and they
- * should not look like the other six.
+ * Destructive answers (Do not call, Wrong number) are told apart the way iOS
+ * tells a Delete apart: red WORDS on the same grey face, not a pink tile.
  */
 @Composable
 private fun OutcomeTile(label: String, tone: Color, modifier: Modifier = Modifier, onClick: () -> Unit) {
@@ -4519,8 +4519,8 @@ private fun OutcomeTile(label: String, tone: Color, modifier: Modifier = Modifie
         modifier
             .heightIn(min = 48.dp)
             .clip(RoundedCornerShape(12.dp))
-            .background(if (destructive) AppColors.DangerSoft else AppColors.Surface)
-            .border(1.dp, if (destructive) AppColors.DangerSoft else AppColors.Border, RoundedCornerShape(12.dp))
+            // Flat grey face, no outline: eight outlined boxes read as a form.
+            .background(com.salesautocall.app.ui.design.IosColors.Gray6)
             .clickable { onClick() }
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -5113,8 +5113,10 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 if (rows.isEmpty()) return@forEach
                 item(key = "hdr_$title") {
                     Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        // Section headers stay graphite (Reminders): the lateness
+                        // is already red on each row; a red header shouted twice.
                         Text(title, style = AppType.headline,
-                            color = if (title == "Overdue") AppColors.Danger else AppColors.TextPrimary,
+                            color = AppColors.TextPrimary,
                             modifier = Modifier.weight(1f))
                         Text(rows.size.toString(), style = AppType.body, color = AppColors.TextSecondary)
                     }
@@ -5262,12 +5264,7 @@ internal fun QuickOutcomeChips(onOutcome: (String) -> Unit) {
             Box(
                 Modifier.weight(1f).heightIn(min = 44.dp)
                     .clip(RoundedCornerShape(12.dp))
-                    .background(if (danger) AppColors.DangerSoft else AppColors.Surface)
-                    .border(
-                        1.dp,
-                        if (danger) AppColors.Danger.copy(alpha = 0.35f) else AppColors.Border,
-                        RoundedCornerShape(12.dp),
-                    )
+                    .background(com.salesautocall.app.ui.design.IosColors.Gray6)
                     .clickable { onOutcome(status) }
                     .padding(horizontal = 6.dp, vertical = 8.dp),
                 contentAlignment = Alignment.Center,
@@ -5418,10 +5415,10 @@ private fun FollowUpCard(
                     maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
                 )
                 listOfNotNull(memoryLine, sayLine).forEach { line ->
-                    Text(line, style = AppType.meta, color = AppColors.TextTertiary,
+                    Text(line, style = AppType.meta, color = AppColors.TextSecondary,
                         maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
                 }
-                Text(prettyPhone(f.phone), style = AppType.meta, color = AppColors.TextTertiary, maxLines = 1)
+                Text(prettyPhone(f.phone), style = AppType.meta, color = AppColors.TextSecondary, maxLines = 1)
             }
             Box(
                 Modifier.size(48.dp).clip(CircleShape).clickable { onCall() },

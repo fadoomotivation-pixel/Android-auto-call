@@ -316,16 +316,22 @@ fun IosChip(
  * on pink cartoonish; iOS puts the colour on a dot, as in Reminders and Mail).
  */
 @Composable
-fun IosTag(text: String, fg: Color, bg: Color = fg.copy(alpha = 0.12f), dot: Color? = null) {
+fun IosTag(text: String, fg: Color, bg: Color = Color.Unspecified, dot: Color? = null) {
+    // No explicit fill = the quiet tag: grey word on grey, and [fg] moves to the
+    // dot. A tinted pill ("Hot" red on pink) read as cartoonish next to iOS.
+    val quiet = bg == Color.Unspecified
+    val fill = if (quiet) IosColors.Gray6 else bg
+    val ink = if (quiet) AppColors.Slate else fg
+    val spot = if (quiet) (dot ?: fg) else dot
     Row(
-        Modifier.clip(Radii.tag).background(bg).padding(horizontal = 8.dp, vertical = 2.dp),
+        Modifier.clip(Radii.tag).background(fill).padding(horizontal = 8.dp, vertical = 2.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        if (dot != null) {
-            Box(Modifier.size(6.dp).clip(CircleShape).background(dot))
+        if (spot != null) {
+            Box(Modifier.size(6.dp).clip(CircleShape).background(spot))
             Spacer(Modifier.width(5.dp))
         }
-        Text(text, style = AppType.tag, color = fg, maxLines = 1)
+        Text(text, style = AppType.tag, color = ink, maxLines = 1)
     }
 }
 
@@ -459,7 +465,7 @@ fun IosActionSheet(
         shape = androidx.compose.ui.graphics.RectangleShape,
     ) {
         Column(Modifier.fillMaxWidth().navigationBarsPadding().padding(horizontal = 8.dp).padding(bottom = 8.dp)) {
-            Column(Modifier.fillMaxWidth().clip(Radii.sheet).background(Color.White.copy(alpha = 0.97f))) {
+            Column(Modifier.fillMaxWidth().clip(Radii.sheet).background(AppColors.Surface)) {
                 if (!title.isNullOrBlank() || !message.isNullOrBlank()) {
                     Column(
                         Modifier.fillMaxWidth().padding(horizontal = Space.l, vertical = 14.dp),
@@ -542,7 +548,7 @@ fun IosNavBar(
     // A Box lets the leading and trailing controls hold the edges while the
     // title holds the middle regardless of them, and the 72dp side padding
     // stops a long title from sliding underneath either one.
-    Column(modifier.fillMaxWidth().background(AppColors.Canvas.copy(alpha = 0.96f))) {
+    Column(modifier.fillMaxWidth().background(AppColors.Canvas)) {
         // NOTHING CAN OVERLAP THE TITLE. A custom layout measures the leading
         // and trailing controls first, then gives the title only the width left
         // between them, kept symmetric (2 x the wider side) so it stays centred.

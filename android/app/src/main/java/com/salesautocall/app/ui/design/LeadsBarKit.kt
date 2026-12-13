@@ -90,27 +90,14 @@ fun CoachPulseButton(unread: Boolean, onClick: () -> Unit, modifier: Modifier = 
             .iosPress(scaleTo = 0.92f) { onClick() },
         contentAlignment = Alignment.Center,
     ) {
+        // Flat: the same soft-blue disc as Scan beside it, blue sparkle. The
+        // breathing blue→violet gradient orb was the one glowing thing on an
+        // otherwise flat screen.
         Box(
-            Modifier.size(40.dp)
-                .drawBehind {
-                    val p = phase.value
-                    val c = Offset(size.width / 2f, size.height / 2f)
-                    val r = size.minDimension / 2f
-                    // Outer glow swells and fades with the breath.
-                    drawCircle(IosColors.Indigo.copy(alpha = 0.10f + 0.14f * p), radius = r, center = c)
-                    // The orb: gradient whose highlight drifts slightly — the shimmer.
-                    drawCircle(
-                        brush = Brush.linearGradient(
-                            listOf(IosColors.Blue, IosColors.Indigo, IosColors.Purple),
-                            start = Offset(size.width * (0.1f + 0.2f * p), 0f),
-                            end = Offset(size.width, size.height * (0.9f - 0.2f * p)),
-                        ),
-                        radius = r * (0.80f + 0.04f * p), center = c,
-                    )
-                },
+            Modifier.size(40.dp).clip(CircleShape).background(AppColors.IndigoSoft),
             contentAlignment = Alignment.Center,
         ) {
-            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Icon(Icons.Outlined.AutoAwesome, contentDescription = null, tint = AppColors.Indigo, modifier = Modifier.size(18.dp))
         }
         if (unread) {
             Box(

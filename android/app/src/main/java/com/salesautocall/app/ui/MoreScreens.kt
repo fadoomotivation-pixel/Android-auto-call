@@ -266,18 +266,21 @@ fun AttendanceScreen(vm: MainViewModel, onBack: () -> Unit) {
                             else StatusTone(AppColors.Indigo, AppColors.IndigoSoft)
             Box(
                 Modifier.fillMaxWidth().clip(Radii.card)
-                    .background(shiftTone.bg).padding(Space.l),
+                    // White card like every other group. The state colour stays
+                    // on the icon only; a mint card with a green button made the
+                    // one action look like a status.
+                    .background(AppColors.Surface).padding(Space.l),
             ) {
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(52.dp).clip(CircleShape).background(AppColors.Surface), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(52.dp).clip(CircleShape).background(shiftTone.bg), contentAlignment = Alignment.Center) {
                             Icon(if (onShift || done) Icons.Default.CheckCircle else Icons.Default.LocationOn, contentDescription = null, tint = shiftTone.fg)
                         }
                         Spacer(Modifier.width(Space.l))
                         Column {
                             Text(
                                 when { done -> "Shift complete"; onShift -> "You're on shift"; else -> "Ready to check in?" },
-                                style = AppType.title, color = shiftTone.fg,
+                                style = AppType.title, color = AppColors.TextPrimary,
                             )
                             Text(
                                 when { done -> "In ${hhmm(a?.punchInAt)} · Out ${hhmm(a?.punchOutAt)}"; onShift -> "Since ${hhmm(a?.punchInAt)}"; else -> "Punch in with your location" },
@@ -301,7 +304,7 @@ fun AttendanceScreen(vm: MainViewModel, onBack: () -> Unit) {
                         }
                         Spacer(Modifier.height(10.dp))
                         // Monospaced so a ticking shift clock does not shuffle.
-                        Text("${dur(elapsed.toLong())} on shift", style = AppType.timer, color = shiftTone.fg)
+                        Text("${dur(elapsed.toLong())} on shift", style = AppType.timer, color = AppColors.TextPrimary)
                     }
                     Spacer(Modifier.height(16.dp))
                     val canPunch = !app.attendanceBusy && !done
@@ -310,7 +313,7 @@ fun AttendanceScreen(vm: MainViewModel, onBack: () -> Unit) {
                     // screen exists to do, so it gets the solid treatment.
                     Box(
                         Modifier.fillMaxWidth().clip(Radii.control)
-                            .background(if (canPunch) shiftTone.fg else AppColors.SurfaceMuted)
+                            .background(if (canPunch) AppColors.Indigo else AppColors.SurfaceMuted)
                             .clickable(enabled = canPunch) {
                                 if (onShift) vm.punchOut() else punchInWithLocation()
                             }.padding(vertical = Space.l),

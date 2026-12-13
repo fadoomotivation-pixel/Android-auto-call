@@ -159,11 +159,16 @@ fun StatusTag(text: String, tone: StatusTone) {
     Box(
         Modifier
             .clip(Radii.tag)
-            .background(tone.bg)
-            .border(1.dp, tone.fg.copy(alpha = 0.30f), Radii.tag)
+            .background(IosColors.Gray6)
             .padding(horizontal = Space.s, vertical = 3.dp),
     ) {
-        Text(text, style = AppType.tag, color = tone.fg, maxLines = 1)
+        // Quiet tag: the word is grey, the tone lives on a 6dp dot (as in
+        // Reminders and Mail). A tinted outlined pill read as cartoonish.
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(tone.fg))
+            Spacer(Modifier.width(5.dp))
+            Text(text, style = AppType.tag, color = AppColors.Slate, maxLines = 1)
+        }
     }
 }
 
@@ -188,19 +193,15 @@ fun InitialsAvatar(name: String, size: Int = 40) {
         .take(2)
         .joinToString("") { it.first().uppercase() }
         .ifEmpty { "?" }
-    val idx = abs(name.hashCode()) % AppColors.avatarTints.size
+    // Flat grey monogram circle, as in Phone and Contacts. No gradient.
     Box(
         Modifier
             .size(size.dp)
-            .clip(RoundedCornerShape((size / 3).dp))
-            .background(
-                androidx.compose.ui.graphics.Brush.linearGradient(
-                    listOf(AppColors.avatarInk[idx], AppColors.avatarInk[idx].copy(alpha = 0.72f)),
-                ),
-            ),
+            .clip(androidx.compose.foundation.shape.CircleShape)
+            .background(IosColors.Gray5),
         contentAlignment = Alignment.Center,
     ) {
-        Text(initials, style = AppType.metaStrong, color = Color.White)
+        Text(initials, style = AppType.metaStrong, color = AppColors.TextPrimary)
     }
 }
 
@@ -218,7 +219,7 @@ fun PrimaryButton(
         modifier
             .heightIn(min = 48.dp)
             .then(
-                if (enabled) Modifier.gradientCard(Radii.control, Brand.gradientHorizontal, elevation = 8.dp)
+                if (enabled) Modifier.clip(Radii.control).background(AppColors.Indigo)
                 else Modifier.clip(Radii.control).background(AppColors.SurfaceMuted),
             )
             .iosPress(enabled = enabled) { onClick() }
