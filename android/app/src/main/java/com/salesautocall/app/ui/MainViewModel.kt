@@ -247,6 +247,7 @@ data class AppState(
     /** When false (the default), a finished SIM call shakes the lead's Update
      *  button instead of throwing the disposition sheet up a beat too late. */
     val postCallPopup: Boolean = false,
+    val leadCard: Boolean = true,
     /** Calls that have ended with nothing recorded yet — these are the leads
      *  whose Update button is shaking, and the ones the nudge bar counts. */
     val pendingUpdates: List<PendingUpdate> = emptyList(),
@@ -507,6 +508,7 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             callerdeskCalling = AppPrefs.getCallerdeskCalling(app),
             autoAnswer = AppPrefs.getAutoAnswer(app),
             postCallPopup = AppPrefs.getPostCallPopup(app),
+            leadCard = AppPrefs.getLeadCard(app),
             assistantOn = AppPrefs.getAssistantOn(app),
             coachCalls = AppPrefs.getCoachCalls(app),
             coachOn = AppPrefs.getCoachOn(app),
@@ -925,6 +927,9 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
             // which leaks one company's lead alerts to whoever signs in next.
             runCatching { Repository.unregisterDeviceToken(AppPrefs.getPushToken(getApplication())) }
             runCatching { Repository.signOut() }
+            // The lead card reads this map with no login check — it has to be
+            // instant while the phone rings — so it goes with the session.
+            com.salesautocall.app.notify.LeadRing.clear(getApplication())
             invalidateCaches() // next user starts with fresh data, not cached TTLs
             // Keep authResolved so we land straight on the login screen (not the
             // boot splash) after signing out.
@@ -2014,7 +2019,10 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
                     }
                     // Keep the on-device phone → lead map fresh so Lead Ring can
                     // name an inbound caller instantly, even offline.
-                    runCatching { com.salesautocall.app.notify.LeadRing.cache(getApplication(), list) }
+                    runCatching {
+                        val st = state.value
+                        com.salesautocall.app.notify.LeadRing.cache(getApplication(), list, st.workByLead, st.memoryByLead)
+                    }
                     prefetchFocus()
                 }
                 // Keep whatever leads are already on screen on a network failure
@@ -3740,6 +3748,11 @@ class MainViewModel(app: Application) : AndroidViewModel(app) {
     fun setPostCallPopup(value: Boolean) {
         AppPrefs.setPostCallPopup(getApplication(), value)
         set { it.copy(postCallPopup = value) }
+    }
+
+    fun setLeadCard(value: Boolean) {
+        AppPrefs.setLeadCard(getApplication(), value)
+        set { it.copy(leadCard = value) }
     }
 
     /** Stops the shake on one lead — its call has an outcome now. */

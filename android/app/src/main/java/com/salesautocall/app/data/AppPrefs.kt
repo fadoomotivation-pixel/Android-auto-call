@@ -178,6 +178,13 @@ object AppPrefs {
     fun getPostCallPopup(context: Context): Boolean = prefs(context).getBoolean("post_call_popup", false)
     fun setPostCallPopup(context: Context, v: Boolean) = prefs(context).edit().putBoolean("post_call_popup", v).apply()
 
+    // The lead card on a call (notify/LeadCallCard): name, budget, last call
+    // and promise at the top of the screen while a lead rings. On by default;
+    // it still needs "Display over other apps", and without it the rep gets
+    // the notification instead.
+    fun getLeadCard(context: Context): Boolean = prefs(context).getBoolean("lead_card", true)
+    fun setLeadCard(context: Context, v: Boolean) = prefs(context).edit().putBoolean("lead_card", v).apply()
+
     // ---------- the assistant's own questions ----------
 
     /** Master switch for every assistant prompt (site visit / callback / day review). */

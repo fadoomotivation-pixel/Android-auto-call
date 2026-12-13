@@ -179,6 +179,13 @@ migrations in `supabase/migrations/`).
   foreground — so the lead's Update button shakes (`Modifier.nudgeShake`) and a
   bar sits above the bottom nav until the call has an outcome. Cloud calls keep
   the instant sheet. Don't "fix" the shake by restoring the modal.
+- **The lead card on a call** (`notify/LeadCallCard.kt`, spec `docs/design/astra-lead-card.md` on GitLab):
+  a lead rings (or the app dials one) → a small dark card under the status bar with name, stage, budget, last
+  call, promise, callback and visit, read from the on-device `LeadRing` map (no network, wiped on sign-out). It
+  folds to a chip 10 s after answer and is gone at IDLE. Capped at 35% of the screen so the phone's own
+  Answer/End stay free; plain views, never Compose, never a full-screen window (the old overlay lagged). Locked
+  phone / no overlay permission / Settings switch off → private notification only. DNC never offers Call back.
+  An unknown number gets only a "Not in your CRM" chip while it rings. It is not the post-call popup.
 - **ALWAYS LEAVE AN OPEN PR. Pushing to the branch ships nothing.** Vercel
   deploys to **production only from `main`**, and Supabase edge functions only
   redeploy on a push to `main` — a branch push gets a Preview URL nobody uses.
