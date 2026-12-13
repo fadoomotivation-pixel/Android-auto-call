@@ -1235,9 +1235,10 @@ private fun IdentityBlock(
         // what they can spend, and when someone last actually spoke to them.
         // Budget used to be one chip among eight; a missing one now says so.
         Spacer(Modifier.height(14.dp))
+        // One white group with a hairline between the two, the way Health
+        // shows a pair of numbers. Two separate cards read as two buttons.
         Row(
-            Modifier.fillMaxWidth().height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(Space.m),
+            Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(Radii.card).background(CardBg),
         ) {
             val budget = budgetLabel(contact.budget)
             HeroFact(
@@ -1246,6 +1247,7 @@ private fun IdentityBlock(
                 valueColor = if (budget != null) Ink else SubInk,
                 modifier = Modifier.weight(1f).fillMaxHeight(),
             )
+            Box(Modifier.padding(vertical = 12.dp).width(0.5.dp).fillMaxHeight().background(AppColors.BorderStrong))
             HeroFact(
                 label = lastTalk.third?.let { "LAST TALK · $it" } ?: "LAST TALK",
                 value = lastTalk.first,
@@ -1276,12 +1278,12 @@ private fun IdentityBlock(
         contact.aiNextAction?.takeIf { it.isNotBlank() }?.let { tip ->
             Spacer(Modifier.height(14.dp))
             Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(JadeL.copy(alpha = 0.10f))
-                    .clickable { onNextTap() }.padding(start = 14.dp, end = 10.dp, top = 10.dp, bottom = 10.dp),
+                Modifier.fillMaxWidth().clip(Radii.card).background(CardBg)
+                    .clickable { onNextTap() }.padding(start = 14.dp, end = 10.dp, top = 12.dp, bottom = 12.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(tip, style = MaterialTheme.typography.bodyMedium, color = Ink, modifier = Modifier.weight(1f))
-                Icon(Icons.Default.KeyboardArrowRight, null, tint = JadeL, modifier = Modifier.size(18.dp))
+                Icon(Icons.Default.KeyboardArrowRight, null, tint = IosColors.Gray2, modifier = Modifier.size(18.dp))
             }
         }
     }
@@ -1291,8 +1293,7 @@ private fun IdentityBlock(
 @Composable
 private fun HeroFact(label: String, value: String, valueColor: Color, modifier: Modifier = Modifier) {
     Column(
-        modifier.clip(Radii.card).background(CardBg)
-            .padding(horizontal = Space.l, vertical = Space.m),
+        modifier.padding(horizontal = Space.l, vertical = Space.m),
     ) {
         Text(label.lowercase().replaceFirstChar { it.uppercase() }, style = AppType.footnote, color = AppColors.TextSecondary, maxLines = 1)
         Spacer(Modifier.height(Space.xs))

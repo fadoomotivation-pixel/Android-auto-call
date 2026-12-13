@@ -2650,9 +2650,14 @@ fun LeadsScreen(vm: MainViewModel, onStartCampaign: () -> Unit, onMenu: () -> Un
             //
             // Hidden while searching or selecting: both mean the rep is doing
             // something deliberate and does not want to be handed a queue.
+            // The two cards are one group when both show: one white block,
+            // one hairline between them, like a Settings section.
+            val nextShown = lane == "call" && !selectMode && query.isBlank() && liveQueue.isNotEmpty()
+            val insightsShown = !selectMode && query.isBlank() && insights.isNotEmpty()
             if (!selectMode && query.isBlank()) {
                 if (insights.isNotEmpty()) item(key = "insights") { Spacer(Modifier.height(8.dp))
                     InsightsStrip(
+                        joinBelow = nextShown,
                         insights = insights,
                         onPick = { key ->
                             when (key) {
@@ -2669,11 +2674,12 @@ fun LeadsScreen(vm: MainViewModel, onStartCampaign: () -> Unit, onMenu: () -> Un
             }
             if (lane == "call" && !selectMode && query.isBlank()) {
                 liveQueue.firstOrNull()?.let { next ->
-                    item(key = "up_next") { Spacer(Modifier.height(8.dp))
+                    item(key = "up_next") { if (!insightsShown) Spacer(Modifier.height(8.dp))
                         val fu = fuOf(next)
                         val due = fu?.let { instantMillis(it.dueAt) }
                         val work = app.workOf(next)
                         NextCallHero(
+                            joinAbove = insightsShown,
                             lead = next,
                             reason = dueSignal(work, app.focusReason(next.id)) ?: when {
                                 due != null && due <= nowMs -> "Callback was due ${agoLabel(fu.dueAt)}"
@@ -4345,27 +4351,17 @@ fun PostCallDispositionSheet(vm: MainViewModel) {
                         "OPTIONAL",
                         "Hot, warm or cold, a note, or say it. The stage above is what moves the lead.",
                     )
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        TEMPERATURES.forEach { (key, label) ->
-                            val on = temp == key
-                            // Unselected is a hairline on white, not a filled
-                            // grey slab. Three filled slabs read as a pile of
-                            // buttons rather than a question you can skip.
-                            Box(
-                                Modifier.weight(1f).clip(RoundedCornerShape(10.dp))
-                                    // Same flat grey face as the stage tiles; blue only once picked.
-                                    .background(if (on) AppColors.Indigo else com.salesautocall.app.ui.design.IosColors.Gray6)
-                                    .clickable { temp = if (on) null else key }.heightIn(min = 44.dp).padding(vertical = 9.dp),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Text(label, color = if (on) AppColors.OnIndigo else AppColors.TextPrimary,
-                                    style = AppType.label, maxLines = 1)
-                            }
-                        }
+                    // One segmented control, nothing picked until she picks.
+                    // Tapping the picked one again clears it: it is optional.
+                    IosSegmented(
+                        options = TEMPERATURES.map { it.second },
+                        selectedIndex = TEMPERATURES.indexOfFirst { it.first == temp },
+                    ) { i ->
+                        val key = TEMPERATURES[i].first
+                        temp = if (temp == key) null else key
                     }
-                    Spacer(Modifier.height(8.dp))
-                    OutlinedTextField(note, { note = it }, label = { Text("Add a note (optional)") },
-                        singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Spacer(Modifier.height(10.dp))
+                    AppTextField(note, { note = it }, label = "Note (optional)")
                     Spacer(Modifier.height(8.dp))
                     // Third way to answer: just say it. It still counts as a
                     // status pick, and it lives under the stage question
@@ -4394,10 +4390,10 @@ fun PostCallDispositionSheet(vm: MainViewModel) {
                         var secs by remember { mutableStateOf(0) }
                         LaunchedEffect(Unit) { while (true) { kotlinx.coroutines.delay(1000); secs++ } }
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            DispoButton("Cancel", Slate.copy(alpha = 0.12f), Slate, Modifier.weight(1f)) { vm.cancelVoiceNote() }
+                            DispoButton("Cancel", IosColors.Gray6, AppColors.TextPrimary, Modifier.weight(1f)) { vm.cancelVoiceNote() }
                             DispoButton(
                                 "Stop & save  %d:%02d".format(secs / 60, secs % 60),
-                                Green.copy(alpha = 0.16f), Green, Modifier.weight(1f),
+                                AppColors.Indigo, AppColors.OnIndigo, Modifier.weight(1f),
                             ) { vm.finishPostCallVoiceNote() }
                         }
                         Spacer(Modifier.height(6.dp))
@@ -4835,6 +4831,7 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
     // in Call now. `now` is a key because later-today is a clock question.
     val diary = remember(parsed, now, dueIds) {
         val laterL = ArrayList<FuAt>()
+        val bookedL = ArrayList<FuAt>()
         val tomorrowL = ArrayList<FuAt>()
         val weekL = ArrayList<FuAt>()
         val overdueL = ArrayList<FuAt>()
@@ -4844,19 +4841,21 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
             if (x.ms < now && x.day != "Today") overdueL.add(x)
             if (inCallNow) continue
             if (x.ms > now) {
+                bookedL.add(x)
                 if (x.day == "Today") laterL.add(x)
                 if (x.ms <= weekEnd) weekL.add(x)
             }
             if (x.day == "Tomorrow") tomorrowL.add(x)
         }
         val byTime = compareBy<FuAt> { it.ms }
-        listOf(laterL, tomorrowL, weekL, overdueL).forEach { it.sortWith(byTime) }
-        listOf(laterL, tomorrowL, weekL, overdueL)
+        listOf(laterL, tomorrowL, weekL, overdueL, bookedL).forEach { it.sortWith(byTime) }
+        listOf(laterL, tomorrowL, weekL, overdueL, bookedL)
     }
-    val laterToday = diary[0].map { it.f }
-    val tomorrow = diary[1].map { it.f }
-    val weekList = diary[2].map { it.f }
     val overdueStrict = diary[3].map { it.f }
+    // Booked for later: every future callback that is not already in Call now.
+    // Later today / Tomorrow / This week used to be three more tabs; they are
+    // the date groups inside this one list now (Reminders' Scheduled list).
+    val booked = diary[4].map { it.f }
 
     // Land on the list that HAS the work. Only once the rep taps a tab does
     // their choice take over — so the screen is never empty by default while
@@ -4864,7 +4863,7 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
     var picked by remember { mutableStateOf<String?>(null) }
     val filter = picked ?: when {
         toCall.isNotEmpty() -> "tocall"
-        laterToday.isNotEmpty() -> "later"
+        booked.isNotEmpty() -> "booked"
         else -> "all"
     }
     // Hoisted OUT of the when below: remember() is positional, and calling it
@@ -4873,9 +4872,7 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val allSorted = remember(parsed) { parsed.sortedBy { it.ms }.map { it.f } }
     val inTab = when (filter) {
         "tocall" -> toCall
-        "later" -> laterToday
-        "tomorrow" -> tomorrow
-        "week" -> weekList
+        "booked" -> booked
         else -> allSorted
     }
     // SEARCH. The Leads page has had it all along; this one never did, and it is
@@ -4904,9 +4901,7 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
     } else when (filter) {
         "tocall" -> "Waiting on you first, then people you have actually spoken to. " +
             "Numbers that never pick up are at the bottom."
-        "later" -> "Booked for later today. Nothing to do yet."
-        "tomorrow" -> "Booked for tomorrow. These move into Call now on their own, at their time."
-        "week" -> "Coming up in the next 7 days."
+        "booked" -> "Booked for later. Nothing to do yet. They move into Call now on their own, at their time."
         else -> "Every callback you have, soonest first."
     }
 
@@ -4925,13 +4920,6 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
                         modifier = Modifier.clip(Radii.control).clickable { onBack() }.padding(vertical = 8.dp),
                     )
                     Spacer(Modifier.weight(1f))
-                    IconButton(
-                        onClick = { todayOpen = true; vm.loadTodayActivities() },
-                        modifier = Modifier.size(44.dp),
-                    ) {
-                        Icon(Icons.Default.History, contentDescription = "What I did today",
-                            tint = AppColors.TextPrimary, modifier = Modifier.size(22.dp))
-                    }
                     IconButton(onClick = { vm.loadFollowUps(force = true) }, modifier = Modifier.size(44.dp)) {
                         Icon(Icons.Outlined.Refresh, contentDescription = "Refresh",
                             tint = AppColors.TextPrimary, modifier = Modifier.size(22.dp))
@@ -4962,15 +4950,34 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 FollowUpTabs(
                     listOf(
                         Triple("tocall", "Call now", if (dueUnknown) "—" else toCall.size.toString()),
-                        Triple("later", "Later today", laterToday.size.toString()),
-                        Triple("tomorrow", "Tomorrow", tomorrow.size.toString()),
-                        Triple("week", "This week", weekList.size.toString()),
+                        Triple("booked", "Booked for later", booked.size.toString()),
                         Triple("all", "All", all.size.toString()),
                     ),
                     selected = filter,
                 ) { picked = it }
                 Spacer(Modifier.height(8.dp))
                 Text(blurb, style = AppType.meta, color = AppColors.TextSecondary)
+                Spacer(Modifier.height(12.dp))
+                // Done today. A finished callback books the next one, so the
+                // lead either leaves this screen or comes back looking untouched.
+                // This row is where the rep sees that her updates landed.
+                Row(
+                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Radii.card)
+                        .background(AppColors.Surface)
+                        .clickable { todayOpen = true; vm.loadTodayActivities() }
+                        .padding(horizontal = 16.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Default.History, contentDescription = null,
+                        tint = AppColors.Indigo, modifier = Modifier.size(20.dp))
+                    Spacer(Modifier.width(12.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text("Done today", style = AppType.body, color = AppColors.TextPrimary)
+                        Text("Every lead you updated today", style = AppType.meta, color = AppColors.TextSecondary)
+                    }
+                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
+                        tint = IosColors.Gray2, modifier = Modifier.size(20.dp))
+                }
             }
         }
         // Visits waiting on an outcome. Not a chip and not a fourth tab —
@@ -5104,10 +5111,20 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
         } else {
             // iOS Reminders: the list on screen, split into Overdue / Today /
             // Upcoming by its due time. Same rows, same order inside a group.
+            val weekEndMs = now + 7L * 24 * 3600_000L
+            fun msOf(f: FollowUp) = instantMillis(f.dueAt) ?: Long.MAX_VALUE
             val groups = listOf(
-                "Overdue" to shown.filter { val ms = instantMillis(it.dueAt) ?: Long.MAX_VALUE; ms < now && dayLabel(it.dueAt) != "Today" },
+                "Overdue" to shown.filter { msOf(it) < now && dayLabel(it.dueAt) != "Today" },
                 "Today" to shown.filter { dayLabel(it.dueAt) == "Today" },
-                "Upcoming" to shown.filter { val ms = instantMillis(it.dueAt) ?: Long.MAX_VALUE; ms >= now && dayLabel(it.dueAt) != "Today" },
+                "Tomorrow" to shown.filter { msOf(it) >= now && dayLabel(it.dueAt) == "Tomorrow" },
+                "Next 7 days" to shown.filter {
+                    val ms = msOf(it); val d = dayLabel(it.dueAt)
+                    ms >= now && d != "Today" && d != "Tomorrow" && ms <= weekEndMs
+                },
+                "Later" to shown.filter {
+                    val ms = msOf(it); val d = dayLabel(it.dueAt)
+                    ms >= now && d != "Today" && d != "Tomorrow" && ms > weekEndMs
+                },
             )
             groups.forEach { (title, rows) ->
                 if (rows.isEmpty()) return@forEach
@@ -5774,12 +5791,13 @@ internal data class LeadInsight(val key: String, val title: String, val detail: 
  * its bucket). The last row is the coach — the orb no longer floats here.
  */
 @Composable
-private fun InsightsStrip(insights: List<LeadInsight>, onPick: (String) -> Unit, onCoach: () -> Unit, coachOn: Boolean = true) {
+private fun InsightsStrip(insights: List<LeadInsight>, onPick: (String) -> Unit, onCoach: () -> Unit, coachOn: Boolean = true, joinBelow: Boolean = false) {
     // Collapsed to ONE line by default ("3 things need you ›"). Tap to see each
     // count; nothing is hidden, it is one tap away.
     var open by remember { mutableStateOf(false) }
     val urgent = insights.any { it.urgent }
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AppColors.Surface)) {
+    val shape = if (joinBelow) RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp) else RoundedCornerShape(12.dp)
+    Column(Modifier.fillMaxWidth().clip(shape).background(AppColors.Surface)) {
         Row(
             Modifier.fillMaxWidth().heightIn(min = 44.dp).clickable { open = !open }.padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -5829,6 +5847,7 @@ private fun InsightsStrip(insights: List<LeadInsight>, onPick: (String) -> Unit,
  */
 @Composable
 private fun NextCallHero(
+    joinAbove: Boolean = false,
     lead: Contact,
     reason: String,
     lastContact: String?,
@@ -5867,8 +5886,12 @@ private fun NextCallHero(
     // budget, why, next step, Call, WhatsApp, Start calling, Skip, the tally.
     var more by remember { mutableStateOf(false) }
     val ellipsis = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+    // Flat white, no shadow. Joined under "N things need you" it loses its
+    // top corners and gets the hairline instead.
+    val shape = if (joinAbove) RoundedCornerShape(bottomStart = 12.dp, bottomEnd = 12.dp) else RoundedCornerShape(12.dp)
+    if (joinAbove) Box(Modifier.fillMaxWidth().background(AppColors.Surface)) { IosSeparator(startInset = 16.dp) }
     Column(
-        Modifier.fillMaxWidth().softCard(com.salesautocall.app.ui.design.Radii.hero)
+        Modifier.fillMaxWidth().clip(shape).background(AppColors.Surface)
             .clickable { onOpen() }.padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
