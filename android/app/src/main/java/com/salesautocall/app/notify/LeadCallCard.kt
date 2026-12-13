@@ -308,7 +308,7 @@ object LeadCallCard {
         // the 35% cap is dropped from the bottom up.
         val rows = ArrayList<View>()
         if (h.dnc) {
-            rows += row(context, R.drawable.ic_card_warning, "Warning", "Number marked Do Not Call.", iconTint = red)
+            rows += row(context, R.drawable.ic_card_warning, "Warning", "Do not make follow-up calls.", iconTint = red)
         }
         if (h.lastCallAt != null || h.summary != null) {
             rows += row(context, R.drawable.ic_card_call, "Last call",
@@ -458,7 +458,14 @@ object LeadCallCard {
         s.append(value)
         if (late) { s.append("  "); dot(s, red); s.append("Late") }
         t.addView(text(context, s, 15f, ink, lines = 2))
-        second?.let { t.addView(text(context, it, 14f, sub, lines = 2).apply { setPadding(0, dp(context, 2), 0, 0) }) }
+        // The second line (AI summary) is one quiet line at AppType.meta, 12/16sp:
+        // the card is read in a glance while the phone rings, not studied.
+        second?.let {
+            t.addView(text(context, it, 12f, sub, lines = 1).apply {
+                setLineSpacing(0f, 16f / 12f)
+                setPadding(0, dp(context, 3), 0, 0)
+            })
+        }
         r.addView(t, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         return r
     }
