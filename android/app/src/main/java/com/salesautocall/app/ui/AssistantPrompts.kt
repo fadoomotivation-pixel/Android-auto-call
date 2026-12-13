@@ -170,12 +170,15 @@ private fun Choice(
     onClick: () -> Unit,
 ) {
     val shape = RoundedCornerShape(12.dp)
+    val inStack = LocalInChoiceStack.current
     Column(
         modifier
-            .heightIn(min = if (sub == null) 48.dp else 60.dp)
-            .clip(shape)
-            // Flat grey faces, no outlines — every answer looks the same.
-            .background(if (accent) AppColors.IndigoSoft else com.salesautocall.app.ui.design.IosColors.Gray6)
+            .heightIn(min = if (sub == null) 48.dp else 56.dp)
+            .clip(if (inStack) androidx.compose.ui.graphics.RectangleShape else shape)
+            // Grouped rows (iOS alert / Settings): one grey group, hairlines
+            // between answers, all the same weight. The voice row is a blue
+            // text row, not a tinted button.
+            .background(if (accent) Color.Transparent else AppColors.Surface)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
@@ -186,6 +189,25 @@ private fun Choice(
             Text(it, style = AppType.meta, maxLines = 1,
                 color = if (accent) AppColors.Indigo else AppColors.TextSecondary)
         }
+    }
+}
+
+/** True inside [ChoiceStack]: rows lose their own corners and sit edge to edge. */
+private val LocalInChoiceStack = androidx.compose.runtime.compositionLocalOf { false }
+
+/**
+ * Answers as ONE grouped list with hairlines between them, the way iOS lays
+ * out a question's options. The 0.5dp gaps show the group's separator colour.
+ */
+@Composable
+private fun ChoiceStack(content: @Composable () -> Unit) {
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .border(0.5.dp, AppColors.BorderStrong, RoundedCornerShape(12.dp))
+            .background(AppColors.BorderStrong),
+        verticalArrangement = Arrangement.spacedBy(0.5.dp),
+    ) {
+        androidx.compose.runtime.CompositionLocalProvider(LocalInChoiceStack provides true) { content() }
     }
 }
 
@@ -232,13 +254,12 @@ private fun ContextStrip(text: String, color: Color = Brass) {
 /** Lays options out two to a row so nothing wraps and nothing looks bigger. */
 @Composable
 private fun ChoiceGrid(options: List<Pair<String, () -> Unit>>) {
-    options.chunked(2).forEach { pair ->
-        Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            pair.forEach { (label, onTap) -> Choice(label, Modifier.weight(1f).fillMaxHeight(), onClick = onTap) }
-            if (pair.size == 1) Spacer(Modifier.weight(1f))
-        }
-        Spacer(Modifier.height(8.dp))
+    // One full-width row each, in one group: a two-column grid of boxes made
+    // long answers wrap and left an odd one out on the last line.
+    ChoiceStack {
+        options.forEach { (label, onTap) -> Choice(label, Modifier.fillMaxWidth(), onClick = onTap) }
     }
+    Spacer(Modifier.height(8.dp))
 }
 
 /** Four sensible days plus a real picker — enough to never need the calendar. */
@@ -255,13 +276,13 @@ private fun DayChips(headline: String, onPick: (Long) -> Unit, onBack: () -> Uni
         Spacer(Modifier.height(10.dp))
         ChoiceGrid(
             listOf(
-                Pair("Tomorrow\n11 AM", { onPick(at(1, 11)) }),
-                Pair("Day after\n11 AM", { onPick(at(2, 11)) }),
-                Pair("This weekend\nSat 11 AM", {
+                Pair("Tomorrow · 11 AM", { onPick(at(1, 11)) }),
+                Pair("Day after · 11 AM", { onPick(at(2, 11)) }),
+                Pair("This weekend · Sat 11 AM", {
                     val toSat = ((java.time.DayOfWeek.SATURDAY.value - now.dayOfWeek.value + 7) % 7).toLong()
                     onPick(at(if (toSat == 0L) 7 else toSat, 11))
                 }),
-                Pair("Next week\nMon 11 AM", {
+                Pair("Next week · Mon 11 AM", {
                     val toMon = ((java.time.DayOfWeek.MONDAY.value - now.dayOfWeek.value + 7) % 7).toLong()
                     onPick(at(if (toMon == 0L) 7 else toMon, 11))
                 }),
@@ -376,10 +397,9 @@ private fun VisitCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant)
                         Spacer(Modifier.height(12.dp))
+                        ChoiceStack {
                         Choice("Yes, they came", Modifier.fillMaxWidth()) { step = "came" }
-                        Spacer(Modifier.height(8.dp))
                         Choice("No, they didn't", Modifier.fillMaxWidth()) { step = "absent" }
-                        Spacer(Modifier.height(8.dp))
                         // A real answer, not a dismissal. The rep often does not
                         // know the same evening, and forcing a guess is how the
                         // table fills up with confident nonsense. Logged, so the
@@ -387,7 +407,8 @@ private fun VisitCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                         Choice("Not yet — I'll find out", Modifier.fillMaxWidth()) {
                             vm.assistantVisitUnknown()
                         }
-                        Spacer(Modifier.height(8.dp))
+                        }
+                        Spacer(Modifier.height(4.dp))
                         // Not an answer, so not in the answers' colour: the
                         // same question, asked out loud (VoiceCoach.kt). It
                         // saves through the same lines these buttons use.
@@ -582,11 +603,12 @@ private fun CallbackCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                     Text("Have you called them?",
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(10.dp))
+                    ChoiceStack {
                     Choice("Yes, I called", Modifier.fillMaxWidth(),
                         sub = "Say what happened") { vm.assistantCallbackCalled() }
-                    Spacer(Modifier.height(8.dp))
                     Choice("Not yet", Modifier.fillMaxWidth(),
                         sub = "Pick a new time") { step = "why" }
+                    }
                 } else {
                     Text("What's the plan for $who?",
                         style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold)
@@ -594,17 +616,16 @@ private fun CallbackCheckPrompt(vm: MainViewModel, ask: AssistantAsk) {
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Spacer(Modifier.height(12.dp))
+                    ChoiceStack {
                     Choice("I'm busy right now", Modifier.fillMaxWidth(),
                         sub = "Remind me in 30 minutes") { vm.assistantCallbackNotYet("busy") }
-                    Spacer(Modifier.height(8.dp))
                     Choice("I'll call this evening", Modifier.fillMaxWidth(),
                         sub = "Moves to 6 PM") { vm.assistantCallbackNotYet("evening") }
-                    Spacer(Modifier.height(8.dp))
                     Choice("Number isn't reachable", Modifier.fillMaxWidth(),
                         sub = "Try again in 2 hours") { vm.assistantCallbackNotYet("not_reachable") }
-                    Spacer(Modifier.height(8.dp))
                     Choice("Wrong time to call them", Modifier.fillMaxWidth(),
                         sub = "Moves to tomorrow 11 AM") { vm.assistantCallbackNotYet("wrong_time") }
+                    }
                     Spacer(Modifier.height(4.dp))
                     TextButton(onClick = { step = "ask" }) { Text("Back") }
                 }
@@ -648,7 +669,7 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
                 // look as loud as the one red line below that needs a tap.
                 Row(
                     Modifier.fillMaxWidth().height(IntrinsicSize.Min).clip(RoundedCornerShape(12.dp))
-                        .border(1.dp, AppColors.Border, RoundedCornerShape(12.dp)),
+                        .background(com.salesautocall.app.ui.design.IosColors.Gray6),
                 ) {
                     listOf(
                         ask.calls to "Calls", ask.connected to "Talked",
@@ -741,9 +762,13 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
                             .padding(horizontal = 12.dp, vertical = 11.dp),
                     ) {
                         Column {
-                            Text("${ask.notUpdated} call${if (ask.notUpdated == 1) "" else "s"} with no outcome",
-                                style = MaterialTheme.typography.labelLarge,
-                                fontWeight = FontWeight.Bold, color = Terracotta)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(6.dp).clip(CircleShape).background(AppColors.Danger))
+                                Spacer(Modifier.width(8.dp))
+                                Text("${ask.notUpdated} call${if (ask.notUpdated == 1) "" else "s"} with no outcome",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    fontWeight = FontWeight.Bold, color = AppColors.TextPrimary)
+                            }
                             Text("Tomorrow these look like leads nobody touched. Tap to fix the first one.",
                                 style = MaterialTheme.typography.bodySmall, color = AppColors.TextSecondary)
                         }
@@ -758,11 +783,11 @@ private fun DayReviewPrompt(vm: MainViewModel, ask: AssistantAsk) {
                 Spacer(Modifier.height(10.dp))
                 ChoiceGrid(
                     listOf(
-                        Pair("Nothing —\ngood day", { vm.assistantDayReviewAnswer("good_day") }),
-                        Pair("Numbers not\nreachable", { vm.assistantDayReviewAnswer("not_reachable") }),
-                        Pair("Leads weren't\nserious", { vm.assistantDayReviewAnswer("leads_not_serious") }),
-                        Pair("Too many\nfollow-ups", { vm.assistantDayReviewAnswer("too_many_followups") }),
-                        Pair("Personal\nreason", { vm.assistantDayReviewAnswer("personal") }),
+                        Pair("Nothing — good day", { vm.assistantDayReviewAnswer("good_day") }),
+                        Pair("Numbers not reachable", { vm.assistantDayReviewAnswer("not_reachable") }),
+                        Pair("Leads weren't serious", { vm.assistantDayReviewAnswer("leads_not_serious") }),
+                        Pair("Too many follow-ups", { vm.assistantDayReviewAnswer("too_many_followups") }),
+                        Pair("Personal reason", { vm.assistantDayReviewAnswer("personal") }),
                     ),
                 )
             }

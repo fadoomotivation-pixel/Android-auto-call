@@ -225,6 +225,7 @@ class ManualCallService : Service() {
         if (ActivityCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE)
             != PackageManager.PERMISSION_GRANTED
         ) return false
+        com.salesautocall.app.notify.LeadCallCard.noteOutgoing(phone)
         return try {
             fun buildIntent(withPackage: Boolean) = Intent(Intent.ACTION_CALL, Uri.parse("tel:$phone")).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

@@ -13,18 +13,21 @@ import kotlinx.coroutines.launch
 import com.salesautocall.app.R
 
 /**
- * Watches the SIM line for INBOUND calls from leads. Three moments, all
- * plain notifications (never a window overlay, so nothing can lag):
+ * Watches the SIM line for calls with leads. Three moments:
  *
- *  1. RINGING  → heads-up "Ramesh Kumar · Hot · last: price pe atka tha"
- *                so the rep answers with the lead's name, not "hello, kaun?"
+ *  1. RINGING  → the lead card (LeadCallCard: one small window, plain views,
+ *                no network) so the rep answers with the lead's name, budget
+ *                and last call in front of her. Locked phone, no permission
+ *                or switched off: a private heads-up notification instead.
  *  2. MISSED   → loud "Call back now" with a one-tap dial action.
  *  3. ANSWERED → after hang-up, "kya baat hui?" that opens the lead so the
  *                conversation gets logged instead of dying.
  *
- * Outbound calls never pass through RINGING, so the auto-dialer flows are
- * untouched. Numbers that aren't leads are ignored completely — personal
- * calls stay personal.
+ * Outbound calls never pass through RINGING. A call the app placed itself gets
+ * the card on OFFHOOK (LeadCallCard.noteOutgoing); one dialled from the phone's
+ * own dialer does not, because the broadcast does not say who it was. A number
+ * that is not a lead gets one small "Not in your CRM" chip while it rings and
+ * nothing else: no notification, no lookup, nothing saved.
  */
 class LeadRingReceiver : BroadcastReceiver() {
 
@@ -41,14 +44,34 @@ class LeadRingReceiver : BroadcastReceiver() {
                 if (!number.isNullOrBlank() && number != ringingNumber) {
                     ringingNumber = number
                     answered = false
-                    val hit = LeadRing.lookup(context, number) ?: return
-                    notify(context, RING_ID, ringNotification(context, hit, number))
+                    val hit = LeadRing.lookup(context, number)
+                    // The card on screen when it can be shown (unlocked, allowed);
+                    // the private notification otherwise. Never both.
+                    if (LeadCallCard.canShow(context)) {
+                        if (hit != null) LeadCallCard.showLead(context, hit)
+                        else LeadCallCard.showUnknown(context, number)
+                    }
+                    if (hit != null && !hit.multi && !LeadCallCard.isShowing()) {
+                        notify(context, RING_ID, ringNotification(context, hit, number))
+                    }
                 }
             }
             TelephonyManager.EXTRA_STATE_OFFHOOK -> {
                 if (ringingNumber != null) {
+                    if (!answered) LeadCallCard.collapseLater(context)
                     answered = true
                     NotificationManagerCompat.from(context).cancel(RING_ID)
+                } else if (!LeadCallCard.isShowing()) {
+                    // Outgoing. The broadcast carries no number, so only a call
+                    // the app placed itself (Call button, auto-dialler) gets a
+                    // card. It folds after ten seconds — this is when the number
+                    // starts ringing on their side, not when they pick up.
+                    val out = LeadCallCard.takeOutgoing()
+                    val hit = out?.let { LeadRing.lookup(context, it) }
+                    if (hit != null && LeadCallCard.canShow(context)) {
+                        LeadCallCard.showLead(context, hit)
+                        LeadCallCard.collapseLater(context)
+                    }
                 }
             }
             TelephonyManager.EXTRA_STATE_IDLE -> {
@@ -69,6 +92,8 @@ class LeadRingReceiver : BroadcastReceiver() {
                 // The work is cheap, deduped (REPLACE) and already crash-guarded,
                 // so it is safe on every call. The log lands in seconds and the
                 // recording ~2 min later, once the phone finishes writing it.
+                // The card goes the moment the call does, on every path.
+                LeadCallCard.clear(context)
                 scheduleImmediateSync(context)
                 syncInlineNow(context)
 
@@ -77,11 +102,14 @@ class LeadRingReceiver : BroadcastReceiver() {
                 ringingNumber = null
                 answered = false
                 NotificationManagerCompat.from(context).cancel(RING_ID)
-                val hit = LeadRing.lookup(context, num) ?: return
+                val hit = LeadRing.lookup(context, num)?.takeIf { !it.multi } ?: return
                 if (wasAnswered) {
                     notify(context, LOG_ID, logNotification(context, hit))
                 } else {
                     notify(context, MISSED_ID, missedNotification(context, hit, num))
+                    // Unlocked and allowed: the card comes back with Call back /
+                    // Dismiss, so the rep does not have to dig for the notification.
+                    if (LeadCallCard.canShow(context)) LeadCallCard.showMissed(context, hit, num)
                 }
             }
         }
@@ -98,29 +126,34 @@ class LeadRingReceiver : BroadcastReceiver() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-    private fun who(hit: LeadRing.Hit): String {
-        val flame = when (hit.temperature?.lowercase()) {
-            "hot" -> " 🔥"
-            "warm" -> " ☀️"
-            else -> ""
-        }
-        return hit.name + flame
-    }
+    private fun who(hit: LeadRing.Hit): String = hit.name
 
+    /** "Interested · Warm", then the promise or the one-line hint. */
     private fun subtitle(hit: LeadRing.Hit): String = buildString {
-        hit.status?.takeIf { it.isNotBlank() }?.let { append(it.replace('_', ' ')) }
-        hit.hint?.let {
-            if (isNotEmpty()) append(" · ")
-            append(it)
+        if (hit.dnc) { append("Do Not Call. Do not make follow-up calls."); return@buildString }
+        (hit.stage ?: hit.status)?.takeIf { it.isNotBlank() }?.let {
+            append(it.replace('_', ' ').replaceFirstChar { c -> c.uppercase() })
         }
+        hit.temperature?.let { if (isNotEmpty()) append(" · "); append(it.replaceFirstChar { c -> c.uppercase() }) }
+        val more = hit.promise?.let { "Promised: $it" } ?: hit.summary ?: hit.hint
+        more?.let { if (isNotEmpty()) append("\n"); append(it) }
         if (isEmpty()) append("Your lead is calling")
     }
+
+    /** What a locked phone shows: that a lead called, and nothing about them. */
+    private fun publicVersion(context: Context, channel: String, title: String) =
+        NotificationCompat.Builder(context, channel)
+            .setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(title)
+            .build()
 
     private fun ringNotification(context: Context, hit: LeadRing.Hit, number: String) =
         NotificationCompat.Builder(context, LeadRing.CHANNEL_RING)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("📞 ${who(hit)} is calling")
+            .setContentTitle("${who(hit)} is calling")
             .setContentText(subtitle(hit))
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion(context, LeadRing.CHANNEL_RING, "Lead calling"))
             .setStyle(NotificationCompat.BigTextStyle().bigText(subtitle(hit)))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setCategory(NotificationCompat.CATEGORY_CALL)
@@ -134,31 +167,36 @@ class LeadRingReceiver : BroadcastReceiver() {
     private fun missedNotification(context: Context, hit: LeadRing.Hit, number: String) =
         NotificationCompat.Builder(context, LeadRing.CHANNEL_MISSED)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Missed: ${who(hit)} called YOU")
-            .setContentText("They dialled you themselves — call back while it's hot.")
+            .setContentTitle("Missed call from ${who(hit)}")
+            .setContentText(subtitle(hit))
             .setStyle(NotificationCompat.BigTextStyle().bigText(
-                "${hit.name} just tried to reach you. A lead who calls back is the hottest lead you have — return the call now.",
+                if (hit.dnc) subtitle(hit)
+                else subtitle(hit) + "\nThey called you themselves. Call back soon.",
             ))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setDefaults(NotificationCompat.DEFAULT_ALL)
             .setCategory(NotificationCompat.CATEGORY_MISSED_CALL)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion(context, LeadRing.CHANNEL_MISSED, "Missed lead call"))
             .setAutoCancel(true)
             .setContentIntent(openLeadPi(context, hit.contactId, number.hashCode()))
-            .addAction(
+            .apply { if (!hit.dnc) addAction(
                 R.drawable.ic_launcher_foreground, "Call back",
                 PendingIntent.getActivity(
                     context, number.hashCode() + 1,
                     Intent(Intent.ACTION_CALL, Uri.parse("tel:$number")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
-            )
+            ) }
             .build()
 
     private fun logNotification(context: Context, hit: LeadRing.Hit) =
         NotificationCompat.Builder(context, LeadRing.CHANNEL_RING)
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle("Talked to ${hit.name} — what happened?")
-            .setContentText("Tap to log the outcome so nothing is forgotten.")
+            .setContentTitle("Talked to ${hit.name}. What happened?")
+            .setContentText("Tap to save the outcome so nothing is forgotten.")
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setPublicVersion(publicVersion(context, LeadRing.CHANNEL_RING, "Lead call ended"))
             .setPriority(NotificationCompat.PRIORITY_DEFAULT)
             .setSilent(true)
             .setAutoCancel(true)

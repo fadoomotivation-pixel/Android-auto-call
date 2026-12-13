@@ -346,39 +346,46 @@ private fun AddLeadSheet(vm: MainViewModel) {
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.5f)),
         contentAlignment = Alignment.Center,
     ) {
-        Card(Modifier.fillMaxWidth(0.92f)) {
-            Column(Modifier.padding(20.dp).verticalScroll(rememberScrollState())) {
-                Text("Add lead", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
-                Spacer(Modifier.height(14.dp))
-                OutlinedTextField(name, { name = it }, label = { Text("Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(
-                    phone, { phone = it }, label = { Text("Phone *") }, singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(project, { project = it }, label = { Text("Project / location") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(budget, { budget = it }, label = { Text("Budget (e.g. 45 lakh)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Spacer(Modifier.height(8.dp))
-                OutlinedTextField(note, { note = it }, label = { Text("Note") }, modifier = Modifier.fillMaxWidth())
-                // A refused add used to be invisible here: the button went back
-                // to "Add lead" and nothing said why.
-                app.error?.let {
-                    Spacer(Modifier.height(12.dp))
-                    Text(it, style = AppType.footnote, color = AppColors.Danger)
+        // An iOS form sheet: Cancel on the left, the title in the middle, one
+        // white group of plain fields, one blue button. No outlined boxes.
+        Column(
+            Modifier.fillMaxWidth(0.92f).clip(Radii.card).background(AppColors.Canvas)
+                .verticalScroll(rememberScrollState()).padding(bottom = 16.dp),
+        ) {
+            Box(Modifier.fillMaxWidth().height(52.dp).padding(horizontal = 8.dp)) {
+                TextButton(onClick = { vm.closeAddLead() }, modifier = Modifier.align(Alignment.CenterStart)) {
+                    Text("Cancel", style = AppType.body, color = AppColors.Indigo)
                 }
-                Spacer(Modifier.height(16.dp))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
-                    TextButton(onClick = { vm.closeAddLead() }) { Text("Cancel") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = { vm.addLead(name, phone, project, budget, note) },
-                        enabled = !app.addingLead && phone.count { it.isDigit() } >= 7,
-                    ) { Text(if (app.addingLead) "Adding…" else "Add lead") }
-                }
+                Text("New lead", style = AppType.headline, color = AppColors.TextPrimary,
+                    modifier = Modifier.align(Alignment.Center))
             }
+            Column(
+                Modifier.padding(horizontal = 16.dp).fillMaxWidth().clip(Radii.card)
+                    .background(AppColors.Surface).padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                AppTextField(phone, { phone = it }, label = "Phone", keyboardType = KeyboardType.Phone)
+                AppTextField(name, { name = it }, label = "Name")
+                AppTextField(project, { project = it }, label = "Project or location")
+                AppTextField(budget, { budget = it }, label = "Budget (for example 45 lakh)")
+                AppTextField(note, { note = it }, label = "Note", singleLine = false)
+            }
+            Text(
+                "Only the phone number is needed. You can fill the rest later.",
+                style = AppType.meta, color = AppColors.TextSecondary,
+                modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 6.dp),
+            )
+            // A refused add used to be invisible here: the button went back
+            // to "Add lead" and nothing said why.
+            app.error?.let {
+                Text(it, style = AppType.footnote, color = AppColors.Danger,
+                    modifier = Modifier.padding(start = 32.dp, end = 32.dp, top = 8.dp))
+            }
+            PrimaryButton(
+                if (app.addingLead) "Adding…" else "Add lead",
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp).fillMaxWidth(),
+                enabled = !app.addingLead && phone.count { it.isDigit() } >= 7,
+            ) { vm.addLead(name, phone, project, budget, note) }
         }
     }
 }
@@ -1691,7 +1698,9 @@ private fun MenuRow(
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)?,
 ) {
-    val ink = if (selected) MenuAccent else com.salesautocall.app.ui.design.Brand.Ink
+    // Blue glyphs, black words: the iOS sidebar (Mail, Files). The icon is
+    // what the eye scans for; the selected row adds the tint and the weight.
+    val ink = MenuAccent
     Row(
         Modifier.fillMaxWidth()
             .background(if (selected) MenuAccent.copy(alpha = 0.06f) else Color.Transparent)

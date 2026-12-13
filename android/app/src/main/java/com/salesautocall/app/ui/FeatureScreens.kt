@@ -3,6 +3,7 @@ package com.salesautocall.app.ui
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.Pause
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Flag
 import androidx.compose.material.icons.outlined.PhoneCallback
 import androidx.compose.material.icons.outlined.LocationOn
@@ -1294,6 +1295,21 @@ fun SettingsScreen(vm: MainViewModel, onBack: () -> Unit) {
             SwitchRow(Icons.Outlined.Notifications, "Popup right after a SIM call",
                 "Off: the lead's Update button shakes instead — no waiting for the popup to open.",
                 app.postCallPopup) { vm.setPostCallPopup(it) }
+            SettingsSep()
+            // The lead card during a call. Turning it on without the overlay
+            // permission takes the rep straight to that one Android switch.
+            val overlayOk = com.salesautocall.app.dialer.CallOverlay.canDraw(context)
+            SwitchRow(Icons.Outlined.Person, "Lead card on calls",
+                if (app.leadCard && !overlayOk)
+                    "Turn on \"Display over other apps\" for Call Pro AI. Until then it comes as a notification."
+                else "When a lead calls, see their budget, last call and promise at the top of the screen.",
+                app.leadCard) { on ->
+                vm.setLeadCard(on)
+                if (on && !overlayOk) runCatching {
+                    context.startActivity(com.salesautocall.app.dialer.CallOverlay.permissionIntent(context)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+            }
             SettingsSep()
             StepperRow(Icons.Outlined.Flag, "Daily call goal", "Target calls per day, shown on your Today card.",
                 app.dailyGoal, 10) { vm.setDailyGoal(it) }
