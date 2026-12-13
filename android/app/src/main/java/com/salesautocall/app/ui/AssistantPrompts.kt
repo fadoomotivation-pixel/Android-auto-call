@@ -178,7 +178,7 @@ private fun Choice(
             // Grouped rows (iOS alert / Settings): one grey group, hairlines
             // between answers, all the same weight. The voice row is a blue
             // text row, not a tinted button.
-            .background(if (accent) Color.Transparent else com.salesautocall.app.ui.design.IosColors.Gray6)
+            .background(if (accent) Color.Transparent else AppColors.Surface)
             .clickable { onClick() }
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.Center,
@@ -202,7 +202,9 @@ private val LocalInChoiceStack = androidx.compose.runtime.compositionLocalOf { f
 @Composable
 private fun ChoiceStack(content: @Composable () -> Unit) {
     Column(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(AppColors.BorderStrong),
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+            .border(0.5.dp, AppColors.BorderStrong, RoundedCornerShape(12.dp))
+            .background(AppColors.BorderStrong),
         verticalArrangement = Arrangement.spacedBy(0.5.dp),
     ) {
         androidx.compose.runtime.CompositionLocalProvider(LocalInChoiceStack provides true) { content() }

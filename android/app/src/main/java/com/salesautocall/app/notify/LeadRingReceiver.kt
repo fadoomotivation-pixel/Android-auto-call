@@ -107,6 +107,9 @@ class LeadRingReceiver : BroadcastReceiver() {
                     notify(context, LOG_ID, logNotification(context, hit))
                 } else {
                     notify(context, MISSED_ID, missedNotification(context, hit, num))
+                    // Unlocked and allowed: the card comes back with Call back /
+                    // Dismiss, so the rep does not have to dig for the notification.
+                    if (LeadCallCard.canShow(context)) LeadCallCard.showMissed(context, hit, num)
                 }
             }
         }

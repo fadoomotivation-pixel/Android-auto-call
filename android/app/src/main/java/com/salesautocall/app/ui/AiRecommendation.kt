@@ -163,9 +163,9 @@ internal fun AiRecommendationBlock(
         }
         Spacer(Modifier.height(4.dp))
         Text("Why: ${reco.context}", style = AppType.subhead, color = AppColors.TextPrimary,
-            maxLines = if (more) Int.MAX_VALUE else 1, overflow = ell)
+            maxLines = if (more) Int.MAX_VALUE else 3, overflow = ell)
         Text("Next step: ${reco.nextStep}", style = AppType.subhead.copy(fontWeight = FontWeight.Medium), color = AppColors.TextPrimary,
-            maxLines = if (more) Int.MAX_VALUE else 1, overflow = ell)
+            maxLines = if (more) Int.MAX_VALUE else 3, overflow = ell)
         if (more) reco.missing?.let {
             Spacer(Modifier.height(4.dp))
             Text(it, style = AppType.footnote, color = AppColors.TextSecondary)

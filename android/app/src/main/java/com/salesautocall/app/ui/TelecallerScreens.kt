@@ -2804,7 +2804,9 @@ fun LeadsScreen(vm: MainViewModel, onStartCampaign: () -> Unit, onMenu: () -> Un
             // guessing is how a tab stops being trusted. When the two filter
             // blocks went, their hints went with them; this puts the rule back
             // for the cost of a single 16dp line instead of two padded cards.
-            if (stageFilter == null && quick == null) {
+            // The lane header above already explains its sub-list in one line;
+            // this one speaks only when that one is silent, never twice.
+            if (stageFilter == null && quick == null && SUB_EXPLAIN[sub] == null) {
                 val hint = when {
                     bucket.startsWith("act:") ->
                         ACTIONS.firstOrNull { it.code == bucket.removePrefix("act:") }?.hint
@@ -2965,8 +2967,15 @@ fun LeadsScreen(vm: MainViewModel, onStartCampaign: () -> Unit, onMenu: () -> Un
                         // separators, rounded only at the top and bottom.
                         val lastIdx = filtered.lastIndex
                         itemsIndexed(filtered, key = { _, c -> c.id ?: c.phone }) { i, c ->
-                            // Brand restyle: every lead is its own soft white card.
-                            Column(Modifier.fillMaxWidth().padding(bottom = if (i == lastIdx) 0.dp else 12.dp).softCard()) {
+                            // One white group, a hairline between leads, round
+                            // corners only on the first and last (Apple Mail).
+                            // Separate shadowed cards made 400 leads read as 400 buttons.
+                            Column(
+                                Modifier.fillMaxWidth()
+                                    .clip(ContinuousShape(12.dp, top = i == 0, bottom = i == lastIdx))
+                                    .background(AppColors.Surface),
+                            ) {
+                                if (i > 0) IosSeparator(startInset = 16.dp)
                                 androidx.compose.runtime.CompositionLocalProvider(LocalGroupedRow provides true) { leadCard(c) }
                             }
                         }
@@ -4538,7 +4547,7 @@ private fun OutcomeTile(label: String, tone: Color, modifier: Modifier = Modifie
 private fun SheetSectionLabel(title: String, hint: String? = null) {
     Text(title, style = AppType.sectionLabel, color = AppColors.TextSecondary)
     hint?.let {
-        Text(it, style = AppType.meta, color = AppColors.TextTertiary)
+        Text(it, style = AppType.meta, color = AppColors.TextSecondary)
     }
     Spacer(Modifier.height(10.dp))
 }
@@ -4760,7 +4769,7 @@ private fun QuickScheduleChips(
 fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val app by vm.state.collectAsState()
     val context = LocalContext.current
-    LaunchedEffect(Unit) { vm.loadFollowUps(); vm.loadLeads() }
+    LaunchedEffect(Unit) { vm.loadFollowUps(); vm.loadLeads(); vm.loadTodayActivities() }
 
     var rescheduleFor by remember { mutableStateOf<FollowUp?>(null) }
     // The same "What I did today" sheet the Leads screen shows. This screen
@@ -4856,6 +4865,12 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
     // Later today / Tomorrow / This week used to be three more tabs; they are
     // the date groups inside this one list now (Reminders' Scheduled list).
     val booked = diary[4].map { it.f }
+    // Done today: every lead the rep updated today, newest first. The same
+    // list the "What you did today" sheet reads, so the two cannot disagree.
+    val doneGroups = remember(app.todayActivities) {
+        app.todayActivities.groupBy { it.contactId }.entries
+            .sortedByDescending { e -> e.value.firstOrNull()?.createdAt ?: "" }
+    }
 
     // Land on the list that HAS the work. Only once the rep taps a tab does
     // their choice take over — so the screen is never empty by default while
@@ -4873,6 +4888,7 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
     val inTab = when (filter) {
         "tocall" -> toCall
         "booked" -> booked
+        "done" -> emptyList()
         else -> allSorted
     }
     // SEARCH. The Leads page has had it all along; this one never did, and it is
@@ -4902,6 +4918,7 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
         "tocall" -> "Waiting on you first, then people you have actually spoken to. " +
             "Numbers that never pick up are at the bottom."
         "booked" -> "Booked for later. Nothing to do yet. They move into Call now on their own, at their time."
+        "done" -> "Leads you updated today. Each one comes back to Call now when its next callback is due."
         else -> "Every callback you have, soonest first."
     }
 
@@ -4950,34 +4967,13 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
                 FollowUpTabs(
                     listOf(
                         Triple("tocall", "Call now", if (dueUnknown) "—" else toCall.size.toString()),
+                        Triple("done", "Done today", if (app.todayActivitiesLoading && doneGroups.isEmpty()) "—" else doneGroups.size.toString()),
                         Triple("booked", "Booked for later", booked.size.toString()),
-                        Triple("all", "All", all.size.toString()),
                     ),
                     selected = filter,
                 ) { picked = it }
                 Spacer(Modifier.height(8.dp))
                 Text(blurb, style = AppType.meta, color = AppColors.TextSecondary)
-                Spacer(Modifier.height(12.dp))
-                // Done today. A finished callback books the next one, so the
-                // lead either leaves this screen or comes back looking untouched.
-                // This row is where the rep sees that her updates landed.
-                Row(
-                    Modifier.fillMaxWidth().heightIn(min = 48.dp).clip(Radii.card)
-                        .background(AppColors.Surface)
-                        .clickable { todayOpen = true; vm.loadTodayActivities() }
-                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Icon(Icons.Default.History, contentDescription = null,
-                        tint = AppColors.Indigo, modifier = Modifier.size(20.dp))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text("Done today", style = AppType.body, color = AppColors.TextPrimary)
-                        Text("Every lead you updated today", style = AppType.meta, color = AppColors.TextSecondary)
-                    }
-                    Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null,
-                        tint = IosColors.Gray2, modifier = Modifier.size(20.dp))
-                }
             }
         }
         // Visits waiting on an outcome. Not a chip and not a fourth tab —
@@ -5091,7 +5087,46 @@ fun FollowUpsScreen(vm: MainViewModel, onBack: () -> Unit) {
             }
         }
 
-        if (shown.isEmpty()) {
+        if (filter == "done" && query.isBlank()) {
+            if (doneGroups.isEmpty()) item {
+                Text(
+                    if (app.todayActivitiesLoading) "Loading your day…"
+                    else "Nothing updated yet today. Every lead you update shows up here with the time.",
+                    style = AppType.body, color = AppColors.TextSecondary,
+                )
+            }
+            val nameById = app.leads.mapNotNull { l -> l.id?.let { it to (prettyName(l.name) ?: prettyPhone(l.phone)) } }.toMap()
+            itemsIndexed(doneGroups, key = { _, e -> "done_${e.key}" }) { idx, (cid, acts) ->
+                Column(
+                    Modifier.fillMaxWidth()
+                        // Same trick as FollowUpCard: pull each row up over the
+                        // list's 16dp gap so the day reads as ONE inset group.
+                        .then(if (idx == 0) Modifier else Modifier.layout { m, c ->
+                            val g = 16.dp.roundToPx()
+                            val pl = m.measure(c)
+                            layout(pl.width, (pl.height - g).coerceAtLeast(0)) { pl.place(0, -g) }
+                        })
+                        .clip(ContinuousShape(12.dp, top = idx == 0, bottom = idx == doneGroups.lastIndex))
+                        .background(AppColors.Surface)
+                        .clickable { vm.openLeadDetail(cid) },
+                ) {
+                    if (idx > 0) IosSeparator(startInset = 16.dp)
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(nameById[cid] ?: "Lead", style = AppType.rowTitle, color = AppColors.TextPrimary,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f))
+                            Text(timeOnly(acts.firstOrNull()?.createdAt), style = AppType.tag,
+                                color = AppColors.TextSecondary, maxLines = 1)
+                        }
+                        acts.take(2).forEach { a ->
+                            Text(a.detail, style = AppType.meta, color = AppColors.TextSecondary,
+                                maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        } else if (shown.isEmpty()) {
             item {
                 // Say WHICH state we are in. "Nothing here" next to a Call-now
                 // count of 24 is what taught reps to distrust this screen.
@@ -5703,7 +5738,9 @@ private fun LeadLanes(
             Spacer(Modifier.height(8.dp))
             Text(why, style = AppType.footnote, color = AppColors.TextSecondary)
         }
-        if (lane == "call" && !unknown && overdue > 0) {
+        // Only on the lists the overdue ones are part of: on "New" it was a
+        // second sentence about people who are not on screen.
+        if (lane == "call" && !unknown && overdue > 0 && (sub == "call_now" || sub == "overdue")) {
             Spacer(Modifier.height(8.dp))
             Text("$overdue overdue. Their callback time has passed.", style = AppType.footnote, color = IosColors.Red)
         }

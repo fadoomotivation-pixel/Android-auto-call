@@ -49,10 +49,16 @@ class LeadCallCardScreenshotTest {
             orientation = LinearLayout.VERTICAL
             setPadding(0, (40 * resources.displayMetrics.density).toInt(), 0, 0)
         }
+        val d = col.resources.displayMetrics.density
         build(a).forEach { v ->
+            val wide = v !is TextView   // cards are layouts; chips are a single TextView
             col.addView(v, LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT,
-            ).apply { gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = (12 * col.resources.displayMetrics.density).toInt() })
+                if (wide) LinearLayout.LayoutParams.MATCH_PARENT else LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+            ).apply {
+                gravity = Gravity.CENTER_HORIZONTAL; bottomMargin = (12 * d).toInt()
+                if (wide) { leftMargin = (12 * d).toInt(); rightMargin = (12 * d).toInt() }
+            })
         }
         root.addView(col)
         // Stand-in for the dialer's own controls at the bottom: the card must never reach them.
@@ -78,5 +84,12 @@ class LeadCallCardScreenshotTest {
             )
         }
         b.captureRoboImage("build/outputs/tour/22_lead_card_states.png")
+        val (_, c) = screen {
+            listOf(
+                LeadCallCard.preview(it, rohit, expanded = true, missed = true, phone = "+91 98100 00000"),
+                LeadCallCard.preview(it, null, expanded = true, phone = "+91 98765 00123"),
+            )
+        }
+        c.captureRoboImage("build/outputs/tour/23_lead_card_missed_unknown.png")
     }
 }
