@@ -51,7 +51,8 @@ migrations in `supabase/migrations/`).
   - one hero, with at least 3 type sizes;
   - a signature motion on entry and on the main action;
   - raised cards, not grey on grey;
-  - iOS icon tiles on rows and choices;
+  - one blue glyph on rows and choices, red only for Do not call. Coloured squares per row (orange, green, grey) were
+    "jada colorful" (24 Dec), like the first dock;
   - the main action in solid brand colour;
   - picking an answer fills it, the tick pops and the phone ticks.
   - **"Ours, not every CRM's"** (rule 9): two wide buttons under every card is the template look. The founder
