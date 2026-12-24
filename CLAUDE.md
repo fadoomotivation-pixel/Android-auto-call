@@ -54,14 +54,23 @@ migrations in `supabase/migrations/`).
   - iOS icon tiles on rows and choices;
   - the main action in solid brand colour;
   - picking an answer fills it, the tick pops and the phone ticks.
+  - **"Ours, not every CRM's"** (rule 9): two wide buttons under every card is the template look. The founder
+    rejected the follow-up card's Update/Tomorrow pair twice ("ese app kitne honge"); card actions are an action
+    dock (`DesignSystem.ActionDock`: icon tile over a one-word label, like an iPhone contact card).
+  - **Every tap answers in place** (rule 10): label -> spinner -> tick -> done word ("Booked"), then back.
+  - List actions are taps, never swipes: swipe was removed because reps set off calls while scrolling.
 - **Section 8 is the reference log.** Add every video the founder sends, with the rule it taught. Never delete a
-  row. Five references so far:
+  row. Seven references so far:
   - Login animation;
   - dashboards with a pulse;
   - Chat + CRM in one place: inbox, AI drafts the reply, instant;
-  - 6 micro-interactions;
+  - 6 micro-interactions (sent twice): the tapped button answers ("Added ✓"), a field says "Looks good" as you
+    type;
   - the splash reel: brand colour, logo pops, opens into the wordmark, folds to a dot, the dot bounces, then a
-    circle opens the app.
+    circle opens the app;
+  - 20 UI effects: hold to confirm for no-way-back actions, undo countdown ring, button to progress, menus that
+    open from the tap, tabs that slide in their direction;
+  - "Android login mat bhulna": sign-in on the phone is a brand moment too.
 
 ## One design system, and which one it is
 - **Android: `ui/design/IosKit.kt` is canonical.** `Components.kt` and
