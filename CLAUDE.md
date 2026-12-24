@@ -56,7 +56,9 @@ migrations in `supabase/migrations/`).
   - picking an answer fills it, the tick pops and the phone ticks.
   - **"Ours, not every CRM's"** (rule 9): two wide buttons under every card is the template look. The founder
     rejected the follow-up card's Update/Tomorrow pair twice ("ese app kitne honge"); card actions are an action
-    dock (`DesignSystem.ActionDock`: icon tile over a one-word label, like an iPhone contact card).
+    dock (`DesignSystem.ActionDock`: equal grey cells, one blue glyph over a one-word label, like an iPhone
+    contact card). One colour only: blue fills just the tapped answer. A coloured tile per cell (blue, orange,
+    purple, grey) was "jada colorful" (24 Dec).
   - **Every tap answers in place** (rule 10): label -> spinner -> tick -> done word ("Booked"), then back.
   - List actions are taps, never swipes: swipe was removed because reps set off calls while scrolling.
 - **Section 8 is the reference log.** Add every video the founder sends, with the rule it taught. Never delete a
