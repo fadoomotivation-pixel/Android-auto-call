@@ -43,6 +43,26 @@ migrations in `supabase/migrations/`).
 - This app exists to make a telecaller's day easier — if a screen needs
   explaining twice, the screen is wrong, not the rep.
 
+## The wow mindset: read before any screen work
+- The founder's design rules live in the GitLab repo's `.claude/skills/wow-design/SKILL.md`. **Section 7, "The
+  boring test"**: on 24 Dec five Android screens got tint swaps and hairlines and the founder said "design ko touch
+  bhi kia? Boring." Polish is not a redesign. Every screen needs:
+  - a change visible side by side in 2 seconds;
+  - one hero, with at least 3 type sizes;
+  - a signature motion on entry and on the main action;
+  - raised cards, not grey on grey;
+  - iOS icon tiles on rows and choices;
+  - the main action in solid brand colour;
+  - picking an answer fills it, the tick pops and the phone ticks.
+- **Section 8 is the reference log.** Add every video the founder sends, with the rule it taught. Never delete a
+  row. Five references so far:
+  - Login animation;
+  - dashboards with a pulse;
+  - Chat + CRM in one place: inbox, AI drafts the reply, instant;
+  - 6 micro-interactions;
+  - the splash reel: brand colour, logo pops, opens into the wordmark, folds to a dot, the dot bounces, then a
+    circle opens the app.
+
 ## One design system, and which one it is
 - **Android: `ui/design/IosKit.kt` is canonical.** `Components.kt` and
   `BrandKit.kt` are what is left of two earlier kits and are being folded in.
