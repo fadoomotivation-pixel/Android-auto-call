@@ -43,6 +43,38 @@ migrations in `supabase/migrations/`).
 - This app exists to make a telecaller's day easier — if a screen needs
   explaining twice, the screen is wrong, not the rep.
 
+## The wow mindset: read before any screen work
+- The founder's design rules live in the GitLab repo's `.claude/skills/wow-design/SKILL.md`. **Section 7, "The
+  boring test"**: on 24 Dec five Android screens got tint swaps and hairlines and the founder said "design ko touch
+  bhi kia? Boring." Polish is not a redesign. Every screen needs:
+  - a change visible side by side in 2 seconds;
+  - one hero, with at least 3 type sizes;
+  - a signature motion on entry and on the main action;
+  - raised cards, not grey on grey;
+  - one blue glyph on rows and choices, red only for Do not call. Coloured squares per row (orange, green, grey) were
+    "jada colorful" (24 Dec), like the first dock;
+  - the main action in solid brand colour;
+  - picking an answer fills it, the tick pops and the phone ticks.
+  - **"Ours, not every CRM's"** (rule 9): two wide buttons under every card is the template look. The founder
+    rejected the follow-up card's Update/Tomorrow pair twice ("ese app kitne honge"); card actions are an action
+    dock (`DesignSystem.ActionDock`: equal grey cells, one blue glyph over a one-word label, like an iPhone
+    contact card). One colour only: blue fills just the tapped answer. A coloured tile per cell (blue, orange,
+    purple, grey) was "jada colorful" (24 Dec).
+  - **Every tap answers in place** (rule 10): label -> spinner -> tick -> done word ("Booked"), then back.
+  - List actions are taps, never swipes: swipe was removed because reps set off calls while scrolling.
+- **Section 8 is the reference log.** Add every video the founder sends, with the rule it taught. Never delete a
+  row. Seven references so far:
+  - Login animation;
+  - dashboards with a pulse;
+  - Chat + CRM in one place: inbox, AI drafts the reply, instant;
+  - 6 micro-interactions (sent twice): the tapped button answers ("Added ✓"), a field says "Looks good" as you
+    type;
+  - the splash reel: brand colour, logo pops, opens into the wordmark, folds to a dot, the dot bounces, then a
+    circle opens the app;
+  - 20 UI effects: hold to confirm for no-way-back actions, undo countdown ring, button to progress, menus that
+    open from the tap, tabs that slide in their direction;
+  - "Android login mat bhulna": sign-in on the phone is a brand moment too.
+
 ## One design system, and which one it is
 - **Android: `ui/design/IosKit.kt` is canonical.** `Components.kt` and
   `BrandKit.kt` are what is left of two earlier kits and are being folded in.

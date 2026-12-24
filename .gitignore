@@ -40,3 +40,4 @@ android/keystore.properties
 
 # Kotlin compiler session files
 android/.kotlin/
+.claude/settings.local.json
